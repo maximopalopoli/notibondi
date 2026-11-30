@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import escape
 from sqlalchemy import Connection
 from starlette.concurrency import run_in_threadpool
 
@@ -465,7 +466,7 @@ def search_stops_partial(
 
 def message(text: str) -> HTMLResponse:
     # 200, not 4xx/5xx: htmx only swaps 2xx, and these are answers, not crashes
-    return HTMLResponse(f'<p class="error" role="alert">{text}</p>')
+    return HTMLResponse(f'<p class="error" role="alert">{escape(text)}</p>')
 
 
 @app.get(

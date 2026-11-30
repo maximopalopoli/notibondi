@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from notibondi.main import app
+from notibondi.main import app, message
 
 # Most pages don't touch the database, so they don't need the client fixture.
 # The lines page does (its select lists the lines): those tests use with_db.
@@ -187,7 +187,7 @@ def test_the_lines_map_starts_at_the_obelisco():
     assert "-58.3816, -34.6037" in js
 
 
-# Hardening: no eval for htmx
+# Hardening: no eval for htmx, escaped messages
 
 
 TEMPLATES = Path(__file__).parent.parent / "src" / "notibondi" / "templates"
@@ -208,3 +208,9 @@ def test_no_hx_trigger_has_an_expression():
 def test_every_page_turns_off_htmx_eval():
     html = client.get("/").text
     assert '<meta name="htmx-config" content=\'{"allowEval": false}\'>' in html
+
+
+def test_message_escapes_its_text():
+    body = message("<script>alert(1)</script>").body.decode()
+    assert "<script>" not in body
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
