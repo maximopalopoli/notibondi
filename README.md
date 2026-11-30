@@ -115,7 +115,8 @@ credentials.
 ## API
 
 Every page uses the same query functions as the JSON API. The docs are at
-`/docs` while the app runs.
+`/docs` while the app runs locally. They're off in production (`API_DOCS=false`),
+because Swagger loads its JS from a CDN and the site's CSP doesn't allow it.
 
 | Endpoint | Returns |
 | --- | --- |

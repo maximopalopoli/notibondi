@@ -2,9 +2,10 @@ import re
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from notibondi.main import app, message
+from notibondi.main import app, docs_urls, message
 
 # Most pages don't touch the database, so they don't need the client fixture.
 # The lines page does (its select lists the lines): those tests use with_db.
@@ -187,7 +188,7 @@ def test_the_lines_map_starts_at_the_obelisco():
     assert "-58.3816, -34.6037" in js
 
 
-# Hardening: no eval for htmx, escaped messages
+# Hardening: no eval for htmx, escaped messages, docs that can be turned off
 
 
 TEMPLATES = Path(__file__).parent.parent / "src" / "notibondi" / "templates"
@@ -214,3 +215,13 @@ def test_message_escapes_its_text():
     body = message("<script>alert(1)</script>").body.decode()
     assert "<script>" not in body
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+
+
+def test_docs_are_there_by_default():
+    assert client.get("/openapi.json").status_code == 200
+
+
+def test_docs_can_be_turned_off():
+    bare = TestClient(FastAPI(**docs_urls(False)))
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert bare.get(path).status_code == 404

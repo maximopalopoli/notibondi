@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     nominatim_user_agent: str = (
         "notibondi/0.1 (https://github.com/maximopalopoli/notibondi)"
     )
+    # /docs, /redoc and /openapi.json. Off in production: Swagger loads its JS
+    # from a CDN with an inline script, which a strict CSP would have to allow
+    api_docs: bool = True
 
 
 # Settings are built on first call, not at import time, so importing this

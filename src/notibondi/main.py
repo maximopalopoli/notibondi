@@ -153,7 +153,15 @@ async def lifespan(app: FastAPI):
                 await task
 
 
-app = FastAPI(lifespan=lifespan)
+def docs_urls(enabled: bool) -> dict[str, None]:
+    """FastAPI's defaults when enabled; otherwise no docs routes at all."""
+    if enabled:
+        return {}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+# Read at import, not in lifespan: FastAPI adds the docs routes when it's built
+app = FastAPI(lifespan=lifespan, **docs_urls(get_settings().api_docs))
 
 BASE_DIR = Path(__file__).parent
 
