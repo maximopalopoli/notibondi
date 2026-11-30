@@ -3,9 +3,16 @@
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from notibondi import main
-from notibondi.stops import favorite_lines, favorite_stops
+from notibondi.main import app
+from notibondi.stops import (
+    MAX_FAVORITE_LINES,
+    MAX_FAVORITE_STOPS,
+    favorite_lines,
+    favorite_stops,
+)
 
 PLAZA_ITALIA = "6490106165"
 SARMIENTO = "205696"  # ~150 m north of Plaza Italia
@@ -92,7 +99,7 @@ def test_when_none_exist_anymore_it_says_so(client):
 
 
 def test_too_many_ids_are_refused(client):
-    ids = [str(i) for i in range(51)]
+    ids = [str(i) for i in range(MAX_FAVORITE_STOPS + 1)]
 
     assert (
         client.get("/partials/stops/favorite", params={"ids": ids}).status_code == 422
@@ -273,3 +280,23 @@ def test_each_direction_of_a_branch_has_a_star(client):
 
     assert 'data-line="152A" data-direction="0">☆ a Olivos</button>' in html
     assert 'data-line="152A" data-direction="1">☆ a La Boca</button>' in html
+
+
+def test_too_many_lines_are_refused(client):
+    lines = [f"{i}:0" for i in range(MAX_FAVORITE_LINES + 1)]
+
+    response = client.get("/partials/lines/favorite", params={"lines": lines})
+    assert response.status_code == 422
+
+
+def test_every_page_tells_favorites_js_the_limits():
+    html = TestClient(app).get("/").text
+
+    assert (
+        f'<meta name="max-favorites" data-stops="{MAX_FAVORITE_STOPS}" '
+        f'data-lines="{MAX_FAVORITE_LINES}">'
+    ) in html
+    assert (
+        '<p id="favorites-status" class="toast" role="status" aria-live="polite">'
+        in html
+    )

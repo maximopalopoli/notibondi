@@ -4,14 +4,27 @@
 // The favorites are kept in the user's order: a new one goes first, and
 // /favorites moves them with ↑ and ↓.
 // A stop is its id; a line is its name and direction_id: "108A:1".
+// There's a limit of each (base.html says how many): the star refuses one
+// more and says why.
 
 const Favorites = (() => {
   const STOPS = "notibondi.favorites";
   const LINES = "notibondi.favoriteLines";
 
+  // Without the meta (it's in base.html), no limit here: the server has its own
+  const limits = document.querySelector('meta[name="max-favorites"]')?.dataset ?? {};
+  const MAX = {
+    [STOPS]: Number(limits.stops) || Infinity,
+    [LINES]: Number(limits.lines) || Infinity,
+  };
+  const FULL = {
+    [STOPS]: (max) => `Ya tenés ${max} paradas favoritas. Sacá una para agregar otra.`,
+    [LINES]: (max) => `Ya tenés ${max} líneas favoritas. Sacá una para agregar otra.`,
+  };
+
   // localStorage can throw (private windows, blocked site data) or hold
   // something else: then there are just no favorites
-  function read(key) {
+  function stored(key) {
     try {
       const values = JSON.parse(localStorage.getItem(key));
       return Array.isArray(values) ? values.filter((v) => typeof v === "string") : [];
@@ -20,17 +33,37 @@ const Favorites = (() => {
     }
   }
 
+  // Saved before there was a limit, there can be more: the newest ones stay.
+  // Only hiding the rest would count them too, with no way to take them out
+  function read(key) {
+    const values = stored(key);
+    if (values.length <= MAX[key]) return values;
+    save(key, values.slice(0, MAX[key]));
+    return values.slice(0, MAX[key]);
+  }
+
   function save(key, values) {
     try {
       localStorage.setItem(key, JSON.stringify(values));
     } catch {}
   }
 
+  // true: now a favorite; false: not anymore; null: full, nothing changed
   function toggle(key, value) {
     const values = read(key).filter((other) => other !== value);
     const adding = values.length === read(key).length;
+    if (adding && values.length >= MAX[key]) return null;
     save(key, adding ? [value, ...values] : values);
     return adding;
+  }
+
+  let hideStatus;
+  function say(text) {
+    const status = document.getElementById("favorites-status");
+    if (!status) return;
+    status.textContent = text;
+    clearTimeout(hideStatus);
+    hideStatus = setTimeout(() => (status.textContent = ""), 6000);
   }
 
   // One place up (-1) or down (1); at either end it stays
@@ -72,7 +105,12 @@ const Favorites = (() => {
   document.addEventListener("click", (event) => {
     const button = event.target.closest(BUTTONS);
     if (button) {
-      const on = toggle(...favoriteOf(button));
+      const [key, value] = favoriteOf(button);
+      const on = toggle(key, value);
+      if (on === null) {
+        say(FULL[key](MAX[key]));
+        return;
+      }
       // Another star of the same stop or line on the page says the same
       markAll();
       // On /favorites, a favorite you take out leaves the list

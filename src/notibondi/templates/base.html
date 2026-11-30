@@ -16,6 +16,8 @@
   {# Our own map tiles when the server has them (basemap.js) #}
   {% set tiles = tiles_url() %}
   {% if tiles %}<meta name="basemap-tiles" content="{{ tiles }}">{% endif %}
+  {# How many favorites the server takes, for favorites.js #}
+  <meta name="max-favorites" data-stops="{{ MAX_FAVORITE_STOPS }}" data-lines="{{ MAX_FAVORITE_LINES }}">
   <script src="{{ static_url('htmx.min.js') }}" defer></script>
   <script src="{{ static_url('ui.js') }}" defer></script>
   <script src="{{ static_url('favorites.js') }}" defer></script>
@@ -40,5 +42,8 @@
   <aside id="detail" class="detail" aria-labelledby="detail-title"{% if not detail_stop %} hidden{% endif %}>
     {%- if detail_stop %}{% include "partials/stop_detail.html" %}{% endif -%}
   </aside>
+  {# favorites.js says here why a star didn't turn on. In the page from the
+     start, so screen readers already watch it when the text arrives #}
+  <p id="favorites-status" class="toast" role="status" aria-live="polite"></p>
 </body>
 </html>

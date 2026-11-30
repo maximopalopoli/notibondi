@@ -153,7 +153,10 @@ class FavoriteStop(Stop):
     lon: float
 
 
-MAX_FAVORITES = 50
+# Kept in the browser (favorites.js), which gets them from base.html: the
+# star refuses one more. The partials refuse longer lists with a 422
+MAX_FAVORITE_STOPS = 10
+MAX_FAVORITE_LINES = 5
 
 
 def favorite_stops(

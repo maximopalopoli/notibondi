@@ -45,7 +45,8 @@ from notibondi.routes import (
 from notibondi.schedules import Arrival, next_arrivals, now
 from notibondi.static_url import StaticUrl
 from notibondi.stops import (
-    MAX_FAVORITES,
+    MAX_FAVORITE_LINES,
+    MAX_FAVORITE_STOPS,
     MAX_RADIUS_M,
     MAX_SEARCH_LIMIT,
     FavoriteStop,
@@ -183,6 +184,8 @@ templates.env.globals["static_url"] = StaticUrl(BASE_DIR / "static")
 templates.env.globals["tiles_url"] = TilesUrl(TILES_DIR)
 # The arrivals only take a distance up to this ("Salí en" is for walking)
 templates.env.globals["MAX_RADIUS_M"] = MAX_RADIUS_M
+templates.env.globals["MAX_FAVORITE_STOPS"] = MAX_FAVORITE_STOPS
+templates.env.globals["MAX_FAVORITE_LINES"] = MAX_FAVORITE_LINES
 
 
 # async, like get_geocoder: a sync dependency runs in a thread, and /health
@@ -387,7 +390,7 @@ def favorite_stop_partial(
     """The favorite stops. On the home page, the nearest one, or the user's
     first one when the browser doesn't say where the user is. With ?all
     (/favorites), all of them in the user's order, to move them around."""
-    if len(ids) > MAX_FAVORITES or any(len(i) > 50 for i in ids):
+    if len(ids) > MAX_FAVORITE_STOPS or any(len(i) > 50 for i in ids):
         raise HTTPException(status_code=422, detail="Too many or too long ids")
     stops = favorite_stops(conn, ids, lat, lon, by_distance=not show_all)
     note = None
@@ -420,7 +423,9 @@ def favorite_lines_partial(
 ):
     """The favorite lines ("108A:1"), each with its stop nearest to the
     user. Ordered like favorite_stop_partial."""
-    if len(lines) > MAX_FAVORITES or not all(FAVORITE_LINE.fullmatch(f) for f in lines):
+    if len(lines) > MAX_FAVORITE_LINES or not all(
+        FAVORITE_LINE.fullmatch(f) for f in lines
+    ):
         raise HTTPException(status_code=422, detail="Too many or malformed lines")
     pairs = [
         (line, int(direction)) for line, direction in (f.split(":") for f in lines)
