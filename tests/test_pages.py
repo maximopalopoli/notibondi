@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -182,3 +185,26 @@ def test_the_lines_map_starts_at_the_obelisco():
     js = client.get("/static/lines_map.js").text
 
     assert "-58.3816, -34.6037" in js
+
+
+# Hardening: no eval for htmx
+
+
+TEMPLATES = Path(__file__).parent.parent / "src" / "notibondi" / "templates"
+
+
+def test_no_hx_trigger_has_an_expression():
+    # change[...] runs through new Function, which a CSP without 'unsafe-eval'
+    # blocks. allowEval is off, so it wouldn't work anyway
+    triggers = [
+        trigger
+        for path in TEMPLATES.rglob("*.html")
+        for trigger in re.findall(r'hx-trigger="([^"]*)"', path.read_text())
+    ]
+    assert triggers
+    assert not [trigger for trigger in triggers if "[" in trigger]
+
+
+def test_every_page_turns_off_htmx_eval():
+    html = client.get("/").text
+    assert '<meta name="htmx-config" content=\'{"allowEval": false}\'>' in html

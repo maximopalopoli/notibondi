@@ -55,8 +55,10 @@ select.addEventListener("change", () => {
   } else if (value === "back:") {
     showRanges();
     reopen();
+  } else if (value) {
+    // A line name: htmx loads its branches, and the numbers stay in the list
+    select.dispatchEvent(new Event("line-chosen"));
   }
-  // A line name: htmx loads its branches, and the numbers stay in the list
 });
 
 showRanges();

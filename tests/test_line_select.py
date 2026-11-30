@@ -59,8 +59,9 @@ def test_the_lines_page_has_the_select_grouped_by_hundreds(client):
 
     assert '<label for="line-select">Seleccioná la línea</label>' in html
     assert 'hx-get="/partials/routes/search"' in html
-    # Picking a range ("range:1") or going back ("back:") loads nothing
-    assert "hx-trigger=\"change[this.value && !this.value.includes(':')]\"" in html
+    # line_select.js fires line-chosen only for a line name, so picking a
+    # range ("range:1") or going back ("back:") loads nothing
+    assert 'hx-trigger="line-chosen"' in html
     assert "/static/line_select.js" in html
     assert '<optgroup label="100 a 199">' in html
     assert "<option>152</option>" in html

@@ -15,11 +15,12 @@
 {# A native select, so the phone shows its own picker. line_select.js turns
    it into two steps (the range, then the number); these optgroups are what
    it reads them from. Only a line name loads its branches: "range:1" and
-   "back:" are those steps, and "" is the placeholder #}
+   "back:" are those steps, and "" is the placeholder. The script fires
+   line-chosen only for a line name, so htmx needs no condition here #}
 <label for="line-select">Seleccioná la línea</label>
 <select id="line-select" name="q"
         hx-get="/partials/routes/search"
-        hx-trigger="change[this.value && !this.value.includes(':')]"
+        hx-trigger="line-chosen"
         hx-target="#search-results"
         hx-sync="this:replace">
   <option value="">Elegí un número…</option>
