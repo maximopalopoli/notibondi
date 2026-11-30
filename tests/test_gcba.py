@@ -3,6 +3,7 @@ from pathlib import Path
 import httpx2
 import pytest
 
+from notibondi import gcba
 from notibondi.config import Settings
 from notibondi.gcba import (
     GcbaError,
@@ -218,3 +219,26 @@ async def test_route_names_raises_gcba_error_on_500(settings):
     async with client_with(lambda req: httpx2.Response(500)) as c:
         with pytest.raises(GcbaError, match="500"):
             await fetch_route_names(c, settings)
+
+
+@pytest.mark.parametrize(
+    ("fetch", "limit"),
+    [
+        (fetch_trip_updates, "TRIP_UPDATES_MAX_BYTES"),
+        (fetch_vehicle_positions, "VEHICLE_POSITIONS_MAX_BYTES"),
+        (fetch_route_names, "ROUTE_NAMES_MAX_BYTES"),
+    ],
+)
+@pytest.mark.anyio
+async def test_a_body_over_the_feeds_limit_is_a_gcba_error(
+    settings, monkeypatch, fetch, limit
+):
+    # So the worker keeps the last good data, as with any other failure
+    monkeypatch.setattr(gcba, limit, 100)
+    async with client_with(lambda req: httpx2.Response(200, content=b"x" * 101)) as c:
+        with pytest.raises(GcbaError, match="over 100"):
+            await fetch(c, settings)
+
+
+def test_the_recorded_feed_is_far_under_its_limit():
+    assert FEED.stat().st_size * 5 < gcba.TRIP_UPDATES_MAX_BYTES

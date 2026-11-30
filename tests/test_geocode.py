@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import httpx2
 import pytest
 
+from notibondi import geocode
 from notibondi.config import Settings
 from notibondi.geocode import (
     AMBA_VIEWBOX,
@@ -181,6 +182,17 @@ async def test_returns_none_when_nothing_matches(settings):
 @pytest.mark.anyio
 async def test_a_bad_answer_is_a_geocode_error(settings, handler, reason):
     with pytest.raises(GeocodeError, match=reason):
+        await geocoder_with(handler, settings).search("Triunvirato 3424")
+
+
+@pytest.mark.anyio
+async def test_a_body_over_the_limit_is_a_geocode_error(settings, monkeypatch):
+    monkeypatch.setattr(geocode, "MAX_RESPONSE_BYTES", 100)
+
+    def handler(req):
+        return httpx2.Response(200, json=[{"display_name": "x" * 200}])
+
+    with pytest.raises(GeocodeError, match="over 100"):
         await geocoder_with(handler, settings).search("Triunvirato 3424")
 
 

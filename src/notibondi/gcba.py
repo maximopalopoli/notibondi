@@ -1,8 +1,11 @@
+import json
+
 import httpx2
 from google.protobuf.message import DecodeError
 from google.transit import gtfs_realtime_pb2
 
 from notibondi.config import Settings
+from notibondi.limited import ResponseTooLarge, read_limited
 
 
 class GcbaError(Exception):
@@ -22,30 +25,41 @@ VEHICLE_POSITIONS_TIMEOUT = httpx2.Timeout(30, connect=CONNECT_TIMEOUT)
 # The JSON is ~3 MB, but on 2026-11-17 the server took 23 s to send it
 ROUTE_NAMES_TIMEOUT = httpx2.Timeout(60, connect=CONNECT_TIMEOUT)
 
+# The most each feed may weigh, about 5 times its usual size: past that it's
+# something broken, and keeping the last good data beats an OOM kill
+MB = 1_000_000
+TRIP_UPDATES_MAX_BYTES = 50 * MB
+VEHICLE_POSITIONS_MAX_BYTES = 10 * MB
+ROUTE_NAMES_MAX_BYTES = 20 * MB
+
 
 async def _get(
     client: httpx2.AsyncClient,
     settings: Settings,
     path: str,
     timeout: httpx2.Timeout,
+    max_bytes: int,
     params: dict[str, str] | None = None,
-) -> httpx2.Response:
+) -> bytes:
     all_params = {
         "client_id": settings.gcba_client_id,
         "client_secret": settings.gcba_client_secret.get_secret_value(),
         **(params or {}),
     }
 
+    url = f"{settings.gcba_base_url}{path}"
     try:
-        resp = await client.get(
-            f"{settings.gcba_base_url}{path}", params=all_params, timeout=timeout
-        )
+        # Streamed, to stop reading at max_bytes; leaving the block closes it
+        async with client.stream(
+            "GET", url, params=all_params, timeout=timeout
+        ) as resp:
+            if resp.status_code != 200:
+                raise GcbaError(f"unexpected status {resp.status_code}")
+            return await read_limited(resp, max_bytes)
     except httpx2.RequestError as e:
         raise GcbaError(f"request failed: {type(e).__name__}") from e
-
-    if resp.status_code != 200:
-        raise GcbaError(f"unexpected status {resp.status_code}")
-    return resp
+    except ResponseTooLarge as e:
+        raise GcbaError(str(e)) from e
 
 
 async def _fetch_feed(
@@ -53,11 +67,12 @@ async def _fetch_feed(
     settings: Settings,
     path: str,
     timeout: httpx2.Timeout,
+    max_bytes: int,
 ) -> gtfs_realtime_pb2.FeedMessage:
-    resp = await _get(client, settings, path, timeout)
+    body = await _get(client, settings, path, timeout, max_bytes)
     feed = gtfs_realtime_pb2.FeedMessage()
     try:
-        feed.ParseFromString(resp.content)
+        feed.ParseFromString(body)
     except DecodeError as e:
         raise GcbaError("response is not a valid protobuf") from e
     return feed
@@ -67,7 +82,11 @@ async def fetch_trip_updates(
     client: httpx2.AsyncClient, settings: Settings
 ) -> gtfs_realtime_pb2.FeedMessage:
     return await _fetch_feed(
-        client, settings, "/colectivos/tripUpdates", TRIP_UPDATES_TIMEOUT
+        client,
+        settings,
+        "/colectivos/tripUpdates",
+        TRIP_UPDATES_TIMEOUT,
+        TRIP_UPDATES_MAX_BYTES,
     )
 
 
@@ -75,7 +94,11 @@ async def fetch_vehicle_positions(
     client: httpx2.AsyncClient, settings: Settings
 ) -> gtfs_realtime_pb2.FeedMessage:
     return await _fetch_feed(
-        client, settings, "/colectivos/vehiclePositions", VEHICLE_POSITIONS_TIMEOUT
+        client,
+        settings,
+        "/colectivos/vehiclePositions",
+        VEHICLE_POSITIONS_TIMEOUT,
+        VEHICLE_POSITIONS_MAX_BYTES,
     )
 
 
@@ -88,13 +111,17 @@ async def fetch_route_names(
     used: it has fewer buses than vehiclePositions (8,439 vs 10,274 on
     2026-11-17), but it's the only feed that has the line names.
     """
-    resp = await _get(
-        client, settings, "/colectivos/vehiclePositionsSimple", ROUTE_NAMES_TIMEOUT
+    body = await _get(
+        client,
+        settings,
+        "/colectivos/vehiclePositionsSimple",
+        ROUTE_NAMES_TIMEOUT,
+        ROUTE_NAMES_MAX_BYTES,
     )
     try:
         return {
             str(bus["route_id"]): bus["route_short_name"]
-            for bus in resp.json()
+            for bus in json.loads(body)
             if bus.get("route_id") and bus.get("route_short_name")
         }
     except (ValueError, TypeError, AttributeError) as e:

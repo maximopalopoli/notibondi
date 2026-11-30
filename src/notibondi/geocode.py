@@ -7,6 +7,7 @@ only searches on Enter.
 """
 
 import asyncio
+import json
 import re
 import time
 from collections import OrderedDict
@@ -17,6 +18,7 @@ import httpx2
 from pydantic import BaseModel
 
 from notibondi.config import Settings
+from notibondi.limited import ResponseTooLarge, read_limited
 
 # Street names repeat across the AMBA ("Corrientes 1500" is also in Quilmes,
 # Olivos and Ezeiza; "Cabildo 2000" in Moreno) and most searches mean the
@@ -33,6 +35,8 @@ CABA_LIMIT = 5
 AMBA_VIEWBOX = "-59.3,-35.2,-57.8,-34.2"
 MIN_INTERVAL_S = 1.0
 TIMEOUT = httpx2.Timeout(8, connect=5)
+# A few places with their address are a few KB; past this it's something broken
+MAX_RESPONSE_BYTES = 1_000_000
 # A person searches the same 2 or 3 addresses; this only stops it growing forever
 MAX_CACHED = 500
 # Searches going to Nominatim at once, the one asking plus the ones in line.
@@ -177,17 +181,21 @@ class Geocoder:
             "accept-language": "es",
         }
         try:
-            resp = await self.client.get(
+            # Streamed, to stop reading at MAX_RESPONSE_BYTES
+            async with self.client.stream(
+                "GET",
                 f"{self.settings.nominatim_url}/search",
                 params=params,
                 headers={"User-Agent": self.settings.nominatim_user_agent},
                 timeout=TIMEOUT,
-            )
+            ) as resp:
+                if resp.status_code != 200:
+                    raise GeocodeError(f"unexpected status {resp.status_code}")
+                body = await read_limited(resp, MAX_RESPONSE_BYTES)
         except httpx2.RequestError as e:
             raise GeocodeError(f"request failed: {type(e).__name__}") from e
-
-        if resp.status_code != 200:
-            raise GeocodeError(f"unexpected status {resp.status_code}")
+        except ResponseTooLarge as e:
+            raise GeocodeError(str(e)) from e
         try:
             return [
                 (
@@ -198,7 +206,7 @@ class Geocoder:
                     ),
                     (r.get("address") or {}).get("state"),
                 )
-                for r in resp.json()
+                for r in json.loads(body)
             ]
         except (ValueError, TypeError, KeyError, AttributeError) as e:
             raise GeocodeError("response is not a JSON list of places") from e
