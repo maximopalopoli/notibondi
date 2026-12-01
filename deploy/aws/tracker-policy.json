@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadTrackerParams",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParametersByPath", "ssm:GetParameters", "ssm:GetParameter"],
+      "Resource": [
+        "arn:aws:ssm:us-east-2:839461402034:parameter/notibondi/tracker",
+        "arn:aws:ssm:us-east-2:839461402034:parameter/notibondi/tracker/*"
+      ]
+    },
+    {
+      "Sid": "UploadTrackerDb",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::notibondi-tracker-839461402034/tracker/*"
+    }
+  ]
+}
