@@ -1,0 +1,48 @@
+# Records every AMBA bus position once a minute (pilot/tracker.py).
+#
+# Install:
+#   sudo cp deploy/notibondi-tracker.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now notibondi-tracker
+#
+# Needs:
+#   - The repo in /opt/notibondi, with `uv sync --locked --no-dev` done.
+#     .venv/bin/python must point to a Python outside /home and /root
+#     (ProtectHome below hides them). On Arch it's /usr/bin/python3.14; where
+#     uv downloads Python, set UV_PYTHON_INSTALL_DIR=/opt/uv-python first.
+#   - /etc/notibondi/tracker.env (root, mode 600) with
+#     GCBA_CLIENT_ID=... and GCBA_CLIENT_SECRET=...
+#
+# The database ends up in /var/lib/notibondi-tracker/track.sqlite.
+# Logs: journalctl -u notibondi-tracker
+
+[Unit]
+Description=notibondi bus position tracker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+# A throwaway user made at start: no root, no account to manage.
+DynamicUser=yes
+# Creates /var/lib/notibondi-tracker, owned by that user, and keeps it.
+StateDirectory=notibondi-tracker
+WorkingDirectory=/opt/notibondi
+EnvironmentFile=/etc/notibondi/tracker.env
+ExecStart=/opt/notibondi/.venv/bin/python pilot/tracker.py /var/lib/notibondi-tracker/track.sqlite
+
+# Comes back after a crash or kill -9, but not after systemctl stop.
+Restart=on-failure
+RestartSec=10
+# The tracker turns SIGTERM into a clean exit. A slow download can take up
+# to 60 s per socket read, so give it time before SIGKILL.
+TimeoutStopSec=90
+
+# Hardening: read-only system, no /home, own /tmp, no privilege escalation.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

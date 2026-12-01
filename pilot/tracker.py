@@ -14,6 +14,7 @@ Usage: uv run python pilot/tracker.py [db_path]
 """
 
 import logging
+import signal
 import sqlite3
 import sys
 import time
@@ -162,6 +163,10 @@ def main() -> None:
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
     log.info("recording every AMBA bus into %s", db_path)
+    # systemctl stop sends SIGTERM, which would kill us without the "stopped"
+    # line. Make it raise KeyboardInterrupt like Ctrl+C does: a poll cut in
+    # half is rolled back by its `with db:` transaction, so nothing is lost.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
 
     last_feed_ts: list[int | None] = [None]
     last_pos: dict[str, tuple[float, float]] = {}
