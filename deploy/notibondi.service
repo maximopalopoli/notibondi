@@ -1,0 +1,54 @@
+# The notibondi web app (uvicorn), on 127.0.0.1:8000.
+#
+# Install:
+#   sudo cp deploy/notibondi.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl start notibondi
+#
+# Needs:
+#   - The repo in /opt/notibondi, with `uv sync --locked --no-dev` done (see
+#     notibondi-tracker.service for where the venv's Python must live).
+#   - Postgres up and migrated: `make up` (the db container of
+#     docker-compose.yml), published on 127.0.0.1:5432.
+#   - /etc/notibondi/app.env (root, mode 600) with only what the app uses:
+#       DATABASE_URL=postgresql+psycopg://notibondi_app:...@localhost:5432/...
+#       GCBA_CLIENT_ID=...
+#       GCBA_CLIENT_SECRET=...
+#       API_DOCS=false
+#     Not the owner's URL nor the POSTGRES_* passwords: the app reads with
+#     notibondi_app, and a hole in it shouldn't hand over the owner.
+#   - No .env in /opt/notibondi: Settings reads it too, and would add back
+#     everything this file leaves out.
+#   - Optional: the map tiles in /opt/notibondi/data/tiles. Without them the
+#     app still starts and the maps use OpenFreeMap.
+#
+# Logs: journalctl -u notibondi
+
+[Unit]
+Description=notibondi web app
+# Postgres runs in Docker, and the feed worker needs the network. After=
+# only orders the start: the lifespan reads the stops from Postgres, so if
+# the container isn't ready yet the app exits with an error.
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=exec
+# A throwaway user made at start: no root, no account to manage.
+DynamicUser=yes
+# data/tiles is relative to here.
+WorkingDirectory=/opt/notibondi
+EnvironmentFile=/etc/notibondi/app.env
+# Without --reload (that's for development: it watches files and runs the app
+# in a child). Only on loopback: whatever goes in front (Caddy) connects here.
+ExecStart=/opt/notibondi/.venv/bin/uvicorn notibondi.main:app --host 127.0.0.1 --port 8000
+
+# Hardening: read-only system, no /home, own /tmp, no privilege escalation.
+# The app keeps its data in Postgres and writes nothing to disk.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
