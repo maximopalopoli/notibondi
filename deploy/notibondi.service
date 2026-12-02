@@ -40,8 +40,11 @@ DynamicUser=yes
 WorkingDirectory=/opt/notibondi
 EnvironmentFile=/etc/notibondi/app.env
 # Without --reload (that's for development: it watches files and runs the app
-# in a child). Only on loopback: whatever goes in front (Caddy) connects here.
-ExecStart=/opt/notibondi/.venv/bin/uvicorn notibondi.main:app --host 127.0.0.1 --port 8000
+# in a child). Only on loopback: Caddy (deploy/Caddyfile) connects here.
+# --forwarded-allow-ips: believe X-Forwarded-For/-Proto only from Caddy, so the
+# access log and request.client show the real client instead of 127.0.0.1.
+# It's uvicorn's default, written out because the setup depends on it.
+ExecStart=/opt/notibondi/.venv/bin/uvicorn notibondi.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
 
 # Comes back after a crash or kill -9, but not after systemctl stop. The 10 s
 # also cover Postgres not being ready yet: the start fails, and it tries again.

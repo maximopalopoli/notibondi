@@ -1,0 +1,33 @@
+# Caddy in front of the notibondi web app (notibondi.service on 127.0.0.1:8000).
+#
+# Install (Arch's caddy package brings its own caddy.service, user caddy):
+#   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+#   sudo systemctl start caddy        (or: sudo systemctl reload caddy)
+#
+# Only plain HTTP on port 80 for now: there's no public domain yet, so no
+# certificate. With a domain, replace ":80" with the name and Caddy gets and
+# renews the certificate by itself.
+#
+# Logs: journalctl -u caddy
+{
+	# Admin API on a unix socket only reachable by the caddy user (Arch's
+	# default). On TCP, any local process could change the config.
+	admin "unix//run/caddy/admin.socket"
+}
+
+# Every interface, so a phone on the same Wi-Fi can reach it. The app stays on
+# loopback: Caddy is the only door.
+:80 {
+	reverse_proxy 127.0.0.1:8000 {
+		# While the app restarts, nothing listens on 8000 and the connection is
+		# refused. Instead of answering 502 at once, keep trying for up to 10 s:
+		# the client sees a slower response, not an error.
+		lb_try_duration 10s
+		lb_try_interval 250ms
+	}
+
+	# Caddy sends the real client in X-Forwarded-For/-Proto/-Host. It replaces
+	# any X-Forwarded-For the client sends (no trusted_proxies here), so it
+	# can't be faked from outside. uvicorn only believes these headers from
+	# 127.0.0.1 (--forwarded-allow-ips in notibondi.service).
+}
