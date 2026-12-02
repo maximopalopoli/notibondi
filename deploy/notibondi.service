@@ -43,6 +43,13 @@ EnvironmentFile=/etc/notibondi/app.env
 # in a child). Only on loopback: whatever goes in front (Caddy) connects here.
 ExecStart=/opt/notibondi/.venv/bin/uvicorn notibondi.main:app --host 127.0.0.1 --port 8000
 
+# Comes back after a crash or kill -9, but not after systemctl stop. The 10 s
+# also cover Postgres not being ready yet: the start fails, and it tries again.
+# One try every 10 s never reaches the start limit (5 in 10 s), so it keeps
+# waiting for the database instead of giving up.
+Restart=on-failure
+RestartSec=10
+
 # Hardening: read-only system, no /home, own /tmp, no privilege escalation.
 # The app keeps its data in Postgres and writes nothing to disk.
 ProtectSystem=strict
