@@ -1,4 +1,6 @@
 import json
+import os
+import socket
 
 import httpx2
 from google.protobuf.message import DecodeError
@@ -33,6 +35,20 @@ VEHICLE_POSITIONS_MAX_BYTES = 10 * MB
 ROUTE_NAMES_MAX_BYTES = 20 * MB
 
 
+def _os_reason(exc: BaseException) -> str:
+    """Why the connection failed, from the OS error under the httpx one:
+    "Name or service not known" (DNS), "Connection refused"... Never str() of
+    the httpx error itself, which could carry the URL, and so the secret."""
+    e: BaseException | None = exc
+    while e is not None:
+        if isinstance(e, socket.gaierror):
+            return e.strerror or ""
+        if isinstance(e, OSError) and e.errno and e.errno > 0:
+            return os.strerror(e.errno)
+        e = e.__cause__ or e.__context__
+    return ""
+
+
 async def _get(
     client: httpx2.AsyncClient,
     settings: Settings,
@@ -57,7 +73,9 @@ async def _get(
                 raise GcbaError(f"unexpected status {resp.status_code}")
             return await read_limited(resp, max_bytes)
     except httpx2.RequestError as e:
-        raise GcbaError(f"request failed: {type(e).__name__}") from e
+        reason = _os_reason(e)
+        detail = f" ({reason})" if reason else ""
+        raise GcbaError(f"request failed: {type(e).__name__}{detail}") from e
     except ResponseTooLarge as e:
         raise GcbaError(str(e)) from e
 

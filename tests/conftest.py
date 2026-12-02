@@ -46,6 +46,15 @@ def app_engine(db_engine):
 
 
 @pytest.fixture(scope="session")
+def dead_engine():
+    """Postgres as if it were stopped: nothing listens on port 1, so every
+    connection is refused at once."""
+    engine = make_engine("postgresql+psycopg://nobody:nothing@127.0.0.1:1/none")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
 def gtfs_loaded(db_engine, gtfs_zip):
     with db_engine.begin() as conn:
         import_gtfs(conn, gtfs_zip)

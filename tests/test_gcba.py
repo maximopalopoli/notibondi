@@ -1,3 +1,5 @@
+import errno
+import socket
 from pathlib import Path
 
 import httpx2
@@ -145,6 +147,48 @@ async def test_error_messages_never_include_the_secret(settings):
             await fetch_trip_updates(c, settings)
 
     assert "the-secret" not in str(exc.value)
+
+
+def _raising(exc_type, cause):
+    def handler(req):
+        try:
+            raise cause
+        except OSError as e:
+            raise exc_type(f"failed for {req.url}", request=req) from e
+
+    return handler
+
+
+@pytest.mark.anyio
+async def test_a_dns_failure_says_so(settings):
+    cause = socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+    async with client_with(_raising(httpx2.ConnectError, cause)) as c:
+        with pytest.raises(GcbaError) as exc:
+            await fetch_trip_updates(c, settings)
+
+    assert str(exc.value) == "request failed: ConnectError (Name or service not known)"
+
+
+@pytest.mark.anyio
+async def test_a_refused_connection_says_so(settings):
+    cause = ConnectionRefusedError(errno.ECONNREFUSED, "Connect call failed")
+    async with client_with(_raising(httpx2.ConnectError, cause)) as c:
+        with pytest.raises(GcbaError) as exc:
+            await fetch_trip_updates(c, settings)
+
+    assert str(exc.value) == "request failed: ConnectError (Connection refused)"
+
+
+@pytest.mark.anyio
+async def test_the_reason_never_carries_the_url_or_the_secret(settings):
+    # The httpx error's own message has the URL with client_secret in it
+    cause = ConnectionRefusedError(errno.ECONNREFUSED, "Connect call failed")
+    async with client_with(_raising(httpx2.ConnectError, cause)) as c:
+        with pytest.raises(GcbaError) as exc:
+            await fetch_trip_updates(c, settings)
+
+    assert "the-secret" not in str(exc.value)
+    assert "http" not in str(exc.value)
 
 
 # fetch_route_names

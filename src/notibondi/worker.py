@@ -230,7 +230,10 @@ async def refresh_route_names_forever(
 
 
 class Health(BaseModel):
-    status: Literal["ok", "degraded"]
+    # ok: all good. degraded: no fresh live data, the arrivals fall back to the
+    # schedule (still useful, so 200). down: no database, nothing works (503).
+    status: Literal["ok", "degraded", "down"]
+    database: Literal["ok", "down"] = "ok"
     feed_age_seconds: int | None
     # Only informative: old positions break the map, not the arrivals
     vehicles_age_seconds: int | None = None

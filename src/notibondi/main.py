@@ -9,16 +9,17 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 import httpx2
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import escape
 from sqlalchemy import Connection
+from sqlalchemy.exc import OperationalError
 from starlette.concurrency import run_in_threadpool
 
 from notibondi.config import get_settings
-from notibondi.db import Conn, DbEngine, get_engine
+from notibondi.db import Conn, DbEngine, database_ok, db_error_reason, get_engine
 from notibondi.fixtures import load_fixtures
 from notibondi.geocode import GeocodeBusy, GeocodeError, Geocoder
 from notibondi.realtime import (
@@ -105,10 +106,19 @@ def save_names(names: dict[str, str]) -> None:
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
-    with get_engine().connect() as conn:
-        lines_by_stop = load_lines_by_stop(conn)
-        directions_by_stop = load_directions_by_stop(conn)
-        route_names = load_route_names(conn)
+    try:
+        with get_engine().connect() as conn:
+            lines_by_stop = load_lines_by_stop(conn)
+            directions_by_stop = load_directions_by_stop(conn)
+            route_names = load_route_names(conn)
+    except OperationalError as e:
+        # One clear line, then fail the startup (uvicorn exits with 3, and
+        # systemd retries). "from None" drops the driver's chain of
+        # exceptions, ~100 lines that only repeat this one
+        logging.getLogger(__name__).error(
+            "can't read the stops from the database: %s", db_error_reason(e)
+        )
+        raise RuntimeError("database unreachable at startup") from None
     overrides = load_overrides()
     static_lines = {line for lines in lines_by_stop.values() for line in lines}
     if skipped := unknown_overrides(overrides, static_lines):
@@ -240,9 +250,55 @@ templates.env.globals["query_string"] = query_string
 
 # async: it doesn't touch the database, so it answers in the event loop even
 # when every thread is waiting for a connection
-@app.get("/health", response_model=Health)
-async def health(live: Live) -> Health:
-    return feed_health(live)
+# Longer than a healthy SELECT 1 (ms), shorter than the pool's wait for a
+# free connection (POOL_TIMEOUT_S), so /health answers fast either way
+HEALTH_DB_TIMEOUT_S = 2
+
+
+async def database_status(engine: DbEngine) -> str:
+    """In asyncio's own threads, not the ones the sync routes use: /health
+    must answer even when those are all busy."""
+    try:
+        ok = await asyncio.wait_for(
+            asyncio.to_thread(database_ok, engine), HEALTH_DB_TIMEOUT_S
+        )
+    except TimeoutError:
+        ok = False
+    return "ok" if ok else "down"
+
+
+@app.get(
+    "/health",
+    response_model=Health,
+    responses={503: {"model": Health, "description": "No database"}},
+)
+async def health(live: Live, engine: DbEngine, response: Response) -> Health:
+    """200 while the app can answer (even without live data: degraded), 503
+    without a database, so a load balancer or a monitor stops trusting it."""
+    result = feed_health(live)
+    result.database = await database_status(engine)
+    if result.database == "down":
+        result.status = "down"
+        response.status_code = 503
+    return result
+
+
+@app.exception_handler(OperationalError)
+async def database_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+    """Postgres stopped, unreachable, or a query past statement_timeout.
+    503 tells the client it's temporary (500 means a bug), and the log gets
+    one line instead of a traceback per request."""
+    logging.getLogger(__name__).warning(
+        "database unavailable: %s %s: %s",
+        request.method,
+        request.url.path,
+        db_error_reason(exc),
+    )
+    return JSONResponse(
+        {"detail": "Database unavailable"},
+        status_code=503,
+        headers={"Retry-After": "10"},
+    )
 
 
 @app.get("/api/v1/stops/nearby", response_model=list[NearbyStop])
