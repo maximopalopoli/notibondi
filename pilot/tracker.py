@@ -27,8 +27,13 @@ from google.transit import gtfs_realtime_pb2
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 POLL_SECONDS = 60
-# Per socket operation, not for the whole download (~2 MB, sometimes slow)
-TIMEOUT_SECONDS = 60
+# Per socket operation, not for the whole download (~2 MB, sometimes slow).
+# From AWS the server sometimes takes the request and never answers: waiting
+# longer doesn't help, so give up early and retry.
+TIMEOUT_SECONDS = 20
+# Extra attempts right after a failure. Every attempt gets its own polls row,
+# so failures stay counted.
+RETRIES = 1
 URL = "https://apitransporte.buenosaires.gob.ar/colectivos/vehiclePositions"
 DEFAULT_DB = Path("data/track.sqlite")
 # The feed also has Mar del Plata and other cities; keep the AMBA only.
@@ -123,17 +128,20 @@ def poll(
     last_feed_ts: list[int | None],
     last_pos: dict[str, tuple[float, float]],
 ):
-    now = int(time.time())
-    try:
-        feed = fetch(creds)
-    # URLError, HTTPError and timeouts are OSErrors; keep running on any of them.
-    except (OSError, DecodeError) as exc:
-        log.warning("vehiclePositions: %s", exc)
-        with db:
-            db.execute(
-                "INSERT INTO polls VALUES (?, NULL, 0, NULL, NULL, ?)",
-                (now, f"{type(exc).__name__}: {exc}"),
-            )
+    for attempt in range(1, RETRIES + 2):
+        now = int(time.time())
+        try:
+            feed = fetch(creds)
+            break
+        # URLError, HTTPError and timeouts are OSErrors; keep running on any of them.
+        except (OSError, DecodeError) as exc:
+            log.warning("vehiclePositions (attempt %d): %s", attempt, exc)
+            with db:
+                db.execute(
+                    "INSERT INTO polls VALUES (?, NULL, 0, NULL, NULL, ?)",
+                    (now, f"{type(exc).__name__}: {exc}"),
+                )
+    else:
         return
 
     feed_ts = feed.header.timestamp or None
