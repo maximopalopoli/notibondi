@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # /docs, /redoc and /openapi.json. Off in production: Swagger loads its JS
     # from a CDN with an inline script, which a strict CSP would have to allow
     api_docs: bool = True
+    # The commit the image was built from (Dockerfile ARG -> ENV GIT_SHA), so
+    # /health says what is running. "dev" outside an image built with it
+    git_sha: str = "dev"
 
 
 # Settings are built on first call, not at import time, so importing this

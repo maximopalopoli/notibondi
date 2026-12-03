@@ -276,6 +276,7 @@ async def health(live: Live, engine: DbEngine, response: Response) -> Health:
     """200 while the app can answer (even without live data: degraded), 503
     without a database, so a load balancer or a monitor stops trusting it."""
     result = feed_health(live)
+    result.version = get_settings().git_sha
     result.database = await database_status(engine)
     if result.database == "down":
         result.status = "down"

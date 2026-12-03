@@ -21,6 +21,12 @@ COPY --from=builder /app/.venv /app/.venv
 COPY alembic.ini ./
 COPY migrations ./migrations
 
+# The commit, for /health (Settings.git_sha). Last, because it changes on every
+# commit and every layer after it is rebuilt: `make image` passes it
+ARG GIT_SHA=dev
+LABEL org.opencontainers.image.revision=$GIT_SHA
+ENV GIT_SHA=$GIT_SHA
+
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8000

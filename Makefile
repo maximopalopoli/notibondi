@@ -1,4 +1,4 @@
-.PHONY: up migrate app-role gtfs import holidays dev lint test check fmt pilot track tiles
+.PHONY: up migrate app-role gtfs import holidays dev lint test check fmt pilot track tiles image
 
 up:
 	docker compose up -d --wait db
@@ -20,6 +20,11 @@ holidays:
 
 dev:
 	uv run uvicorn notibondi.main:app --reload
+
+# The app image, stamped with the commit (-dirty with uncommitted changes),
+# which /health shows
+image:
+	GIT_SHA=$$(git describe --always --dirty) docker compose build app
 
 lint:
 	uv run ruff check .

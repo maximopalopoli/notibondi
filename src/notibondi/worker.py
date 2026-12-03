@@ -237,6 +237,8 @@ class Health(BaseModel):
     feed_age_seconds: int | None
     # Only informative: old positions break the map, not the arrivals
     vehicles_age_seconds: int | None = None
+    # The commit that is running (Settings.git_sha)
+    version: str = "dev"
 
 
 def age_seconds(at: float | None) -> int | None:

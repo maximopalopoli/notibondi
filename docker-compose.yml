@@ -18,7 +18,11 @@ services:
       retries: 15
 
   app:
-    build: .
+    build:
+      context: .
+      # `make image` sets it to the commit; a plain `docker compose build` gets "dev"
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
     env_file: .env
     environment:
       # Inside compose, Postgres is "db", not localhost (that's the app itself).

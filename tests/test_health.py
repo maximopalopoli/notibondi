@@ -75,6 +75,7 @@ def test_health_endpoint_reports_a_fresh_feed(client_with_live):
         "database": "ok",
         "feed_age_seconds": 10,
         "vehicles_age_seconds": None,
+        "version": "dev",
     }
 
 
@@ -88,7 +89,20 @@ def test_health_endpoint_stays_200_when_degraded(client_with_live):
         "database": "ok",
         "feed_age_seconds": None,
         "vehicles_age_seconds": None,
+        "version": "dev",
     }
+
+
+def test_health_reports_the_commit_the_image_was_built_from(
+    client_with_live, monkeypatch
+):
+    # In an image, GIT_SHA comes from the Dockerfile ARG (make image)
+    settings = notibondi.main.get_settings().model_copy(update={"git_sha": "2150008"})
+    monkeypatch.setattr(notibondi.main, "get_settings", lambda: settings)
+
+    response = client_with_live(fetched_ago(10)).get("/health")
+
+    assert response.json()["version"] == "2150008"
 
 
 def test_health_is_registered_once():
