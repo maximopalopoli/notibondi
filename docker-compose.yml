@@ -41,6 +41,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # Healthy = /health answers 200, degraded included: it still serves the
+      # timetable, and a restart wouldn't bring the GCBA feed back. A 503 (no
+      # database) or no answer makes urlopen raise, so python exits 1.
+      # Python, because the slim image has no curl
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=4)
+      # Each check starts a Python (~0.25 s), so not every 2 s like db
+      interval: 30s
+      # Above urlopen's 4 s, which is above /health's own 2 s database check,
+      # so a slow database shows up as a 503 and not as a timeout
+      timeout: 5s
+      retries: 3
+      # It answers ~2 s after starting (measured 2026-12-03); checks every 2 s
+      # until the first success, and failures in these 30 s don't count
+      start_period: 30s
+      start_interval: 2s
 
 volumes:
   pgdata: {}
