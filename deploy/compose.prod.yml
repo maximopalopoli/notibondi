@@ -12,7 +12,9 @@
 #   C run --rm tools python -m notibondi.importer /data/gtfs.zip
 #   C run --rm tools python -m notibondi.holidays /holidays.csv
 #   C up -d --wait                                 # the app, as notibondi_app
-# Started before app_role, the app answers 503 and recovers by itself.
+# Started before app_role, the app can't log in: it exits at startup and
+# Docker restarts it, waiting longer each time (up to a minute). Once
+# app_role runs it comes up by itself (12 s in the test of 2026-12-04).
 
 # Without it the project would be "deploy" (the folder), and so would the
 # volume names. On a laptop this is the same project as the dev stack: it
