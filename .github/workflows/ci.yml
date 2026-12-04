@@ -14,7 +14,7 @@ jobs:
 
     services:
       db:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:17-3.6
         # No POSTGRES_DB: the image would create PostGIS in it, and the first
         # migration creates it too. notibondi_test is created below instead.
         env:

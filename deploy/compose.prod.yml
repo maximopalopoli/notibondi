@@ -39,7 +39,10 @@ x-logging: &logging
 
 services:
   db:
-    image: postgis/postgis:17-3.5
+    # Pinned by digest, like the Dockerfile's bases. amd64 only: postgis/postgis
+    # publishes no arm64 (a Pi or a t4g needs another image). 17-3.5 stopped
+    # being rebuilt in 2026-08 (Debian 11, end of life; PostgreSQL 17.5)
+    image: postgis/postgis:17-3.6@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?missing, see deploy/env.prod.example}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing, see deploy/env.prod.example}
