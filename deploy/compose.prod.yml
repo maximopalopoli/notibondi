@@ -5,6 +5,7 @@
 #
 # On an empty database, in this order (C = docker compose --env-file .env
 # -f deploy/compose.prod.yml). Everything but the app runs as the owner:
+#   scripts/make_prod_env.sh                       # .env, random passwords; add GCBA
 #   C up -d --wait db
 #   C run --rm tools alembic upgrade head          # creates notibondi_app, NOLOGIN
 #   C run --rm tools python -m notibondi.app_role  # LOGIN, password from DATABASE_URL
@@ -18,10 +19,14 @@
 # replaces those containers and reuses their pgdata volume
 name: notibondi
 
+# ${VAR:?...} stops `up` and `config` when a variable is empty or missing.
+# Without it Compose only warns and uses "", and an empty APP_DB_PASSWORD
+# makes a URL without a password that fails much later
+#
 # Shared by app and tools: they connect to "db" inside the compose network
 x-database-env: &database-env
-  DATABASE_URL: postgresql+psycopg://notibondi_app:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
-  ADMIN_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  DATABASE_URL: postgresql+psycopg://notibondi_app:${APP_DB_PASSWORD:?missing, see deploy/env.prod.example}@db:5432/${POSTGRES_DB:?missing, see deploy/env.prod.example}
+  ADMIN_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?missing, see deploy/env.prod.example}:${POSTGRES_PASSWORD:?missing, see deploy/env.prod.example}@db:5432/${POSTGRES_DB:?missing, see deploy/env.prod.example}
   TZ: America/Argentina/Buenos_Aires
 
 # json-file, Docker's default, never rotates: a loop logging an error every
@@ -36,9 +41,9 @@ services:
   db:
     image: postgis/postgis:17-3.5
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?missing, see deploy/env.prod.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing, see deploy/env.prod.example}
+      POSTGRES_DB: ${POSTGRES_DB:?missing, see deploy/env.prod.example}
     # No `ports:`. The app reaches it as db:5432 inside the compose network.
     # A published port goes through Docker's own iptables rules, which ufw
     # doesn't see, so it would be open to the internet even with ufw on
