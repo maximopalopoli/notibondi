@@ -21,6 +21,18 @@ RUN uv sync --locked --no-dev --no-editable
 
 # Stage 2: a clean Python image with only .venv, run by a non-root user.
 FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+# Debian's security fixes newer than the pinned base: on 2026-12-04 the newest
+# python image still had openssl 3.5.9, and trixie-security had 3.5.10 (7 HIGH
+# in trivy). The price is that this layer depends on the build day. And the
+# cache keeps it as it was: to get newer fixes, `docker compose build
+# --no-cache app` (CI builds from scratch anyway)
+RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+# The image's pip: the app never uses it (uv built .venv in the other stage),
+# and its vendored urllib3, msgpack and setuptools were all 8 Python findings
+# of the first trivy scan (2026-12-04). 7 MB less, too
+RUN python -m pip uninstall --yes pip
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 

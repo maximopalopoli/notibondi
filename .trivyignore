@@ -1,0 +1,8 @@
+# Findings we accepted, each with the reason (stage 10, 2026-12-04). Run from
+# the repo root so trivy finds this file. A line without a reason is hiding,
+# not accepting.
+
+# No HEALTHCHECK in the Dockerfile: it lives in the compose files, where each
+# environment tunes it (docker-compose.yml, deploy/compose.prod.yml), and k3s
+# ignores it and uses its own probes
+DS-0026
