@@ -1,6 +1,13 @@
+# Base images pinned by the digest of their multi-arch index (amd64 and arm64),
+# not just the tag: a tag moves every time its maintainers rebuild it, so the
+# same Dockerfile could build a different image next month. The tag stays for
+# humans; Docker uses the digest. The cost is that security fixes don't come
+# by themselves: bump the digests on purpose (`docker pull` the tag and copy
+# the `Digest:` line it prints, which is the index's).
+
 # Stage 1: install the dependencies and the app into .venv with uv.
 # Dependencies go first, so code changes don't reinstall them.
-FROM ghcr.io/astral-sh/uv:python3.14-trixie-slim AS builder
+FROM ghcr.io/astral-sh/uv:python3.14-trixie-slim@sha256:43543ac0088cb17d2d690ee9a837bbabbdf4a7ca688789514390ef5839cb4401 AS builder
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /app
 
@@ -13,7 +20,7 @@ RUN uv sync --locked --no-dev --no-editable
 
 
 # Stage 2: a clean Python image with only .venv, run by a non-root user.
-FROM python:3.14-slim-trixie
+FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 
