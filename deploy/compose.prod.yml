@@ -1,0 +1,97 @@
+# Production stack. Run it from the repo root:
+#   docker compose --env-file .env -f deploy/compose.prod.yml up -d
+# Relative paths below are resolved from deploy/, not from where you run it.
+# `docker compose ... config` prints the file resolved: read it before `up`.
+
+# Without it the project would be "deploy" (the folder), and so would the
+# volume names. On a laptop this is the same project as the dev stack: it
+# replaces those containers and reuses their pgdata volume
+name: notibondi
+
+# Shared by app and importer: they connect to "db" inside the compose network
+x-database-env: &database-env
+  DATABASE_URL: postgresql+psycopg://notibondi_app:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+  ADMIN_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  TZ: America/Argentina/Buenos_Aires
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # No `ports:`. The app reaches it as db:5432 inside the compose network.
+    # A published port goes through Docker's own iptables rules, which ufw
+    # doesn't see, so it would be open to the internet even with ufw on
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Empty, to hide the image's init scripts: PostGIS is enabled only by
+    # the migrations (and prod needs no test database)
+    tmpfs:
+      - /docker-entrypoint-initdb.d
+    restart: unless-stopped
+    # 377 MiB during a full import (2026-12-04)
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+
+  app:
+    build:
+      context: ..
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    env_file: ../.env
+    environment:
+      <<: *database-env
+      API_DOCS: "false"
+    # Only on the host's loopback, for Caddy. Nothing outside reaches 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ../data/tiles:/app/data/tiles:ro
+    restart: unless-stopped
+    # ~240 MiB with the GCBA feed loaded (2026-12-03)
+    mem_limit: 512m
+    depends_on:
+      db:
+        condition: service_healthy
+    # Same as in docker-compose.yml, where each value is explained
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=4)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+  # The GTFS and holiday imports, from the app's image. Its own service and
+  # not `run app`, because run keeps the app's mem_limit, and the import
+  # needs more (542 MiB, 2026-12-04). The profile keeps `up` from starting it:
+  #   docker compose ... run --rm importer
+  #   docker compose ... run --rm importer python -m notibondi.holidays /holidays.csv
+  importer:
+    image: notibondi-app
+    profiles: [tools]
+    env_file: ../.env
+    environment: *database-env
+    volumes:
+      - ../data:/data:ro
+      - ../holidays.csv:/holidays.csv:ro
+    mem_limit: 1g
+    command: ["python", "-m", "notibondi.importer", "/data/gtfs.zip"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata: {}
