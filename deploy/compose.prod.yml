@@ -2,13 +2,23 @@
 #   docker compose --env-file .env -f deploy/compose.prod.yml up -d
 # Relative paths below are resolved from deploy/, not from where you run it.
 # `docker compose ... config` prints the file resolved: read it before `up`.
+#
+# On an empty database, in this order (C = docker compose --env-file .env
+# -f deploy/compose.prod.yml). Everything but the app runs as the owner:
+#   C up -d --wait db
+#   C run --rm tools alembic upgrade head          # creates notibondi_app, NOLOGIN
+#   C run --rm tools python -m notibondi.app_role  # LOGIN, password from DATABASE_URL
+#   C run --rm tools python -m notibondi.importer /data/gtfs.zip
+#   C run --rm tools python -m notibondi.holidays /holidays.csv
+#   C up -d --wait                                 # the app, as notibondi_app
+# Started before app_role, the app answers 503 and recovers by itself.
 
 # Without it the project would be "deploy" (the folder), and so would the
 # volume names. On a laptop this is the same project as the dev stack: it
 # replaces those containers and reuses their pgdata volume
 name: notibondi
 
-# Shared by app and importer: they connect to "db" inside the compose network
+# Shared by app and tools: they connect to "db" inside the compose network
 x-database-env: &database-env
   DATABASE_URL: postgresql+psycopg://notibondi_app:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
   ADMIN_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -41,6 +51,10 @@ services:
     restart: unless-stopped
     # 377 MiB during a full import (2026-12-04)
     mem_limit: 1g
+    # max_connections stays at Postgres' default, 100: the app's pool is
+    # SQLAlchemy's default 5 + 10 overflow = 15 with one worker, plus a tools
+    # job, a psql and 3 reserved for superusers, ~20. Each replica (k3s) adds
+    # its own 15
     # Only log rotation: the entrypoint starts as root, chowns the data folder
     # and switches to postgres, so cap_drop ALL or read_only would break it
     logging: *logging
@@ -53,6 +67,9 @@ services:
       start_interval: 2s
 
   app:
+    # Named, so tools uses the same image, and so does a stack started with
+    # another project name (-p) without building it again
+    image: notibondi-app
     build:
       context: ..
       args:
@@ -103,12 +120,12 @@ services:
       start_period: 30s
       start_interval: 2s
 
-  # The GTFS and holiday imports, from the app's image. Its own service and
-  # not `run app`, because run keeps the app's mem_limit, and the import
-  # needs more (542 MiB, 2026-12-04). The profile keeps `up` from starting it:
-  #   docker compose ... run --rm importer
-  #   docker compose ... run --rm importer python -m notibondi.holidays /holidays.csv
-  importer:
+  # One-off jobs as the owner, from the app's image: migrations, app_role and
+  # the imports (the order is at the top). Its own service and not `run app`,
+  # because run keeps the app's mem_limit, and the import needs more (542 MiB,
+  # 2026-12-04). The profile keeps `up` from starting it. No default command:
+  # each job is named on purpose
+  tools:
     image: notibondi-app
     profiles: [tools]
     env_file: ../.env
@@ -117,13 +134,12 @@ services:
       - ../data:/data:ro
       - ../holidays.csv:/holidays.csv:ro
     mem_limit: 1g
-    # The same lockdown as the app: the import only reads files and talks to db
+    # The same lockdown as the app: these jobs only read files and talk to db
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     logging: *logging
-    command: ["python", "-m", "notibondi.importer", "/data/gtfs.zip"]
     depends_on:
       db:
         condition: service_healthy
