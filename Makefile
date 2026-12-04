@@ -1,4 +1,4 @@
-.PHONY: up migrate app-role gtfs import holidays dev lint test check fmt pilot track tiles image
+.PHONY: up migrate app-role gtfs import holidays import-docker holidays-docker dev lint test check fmt pilot track tiles image
 
 up:
 	docker compose up -d --wait db
@@ -17,6 +17,14 @@ import:
 
 holidays:
 	uv run python -m notibondi.holidays holidays.csv
+
+# The same imports from the app image, as on a server without uv. The data
+# never goes into the image (.dockerignore): it comes in read-only at run time
+import-docker:
+	docker compose run --rm -v $(CURDIR)/data:/data:ro app python -m notibondi.importer /data/gtfs.zip
+
+holidays-docker:
+	docker compose run --rm -v $(CURDIR)/holidays.csv:/data/holidays.csv:ro app python -m notibondi.holidays /data/holidays.csv
 
 dev:
 	uv run uvicorn notibondi.main:app --reload

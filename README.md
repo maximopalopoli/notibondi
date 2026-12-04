@@ -100,6 +100,7 @@ Other commands:
 | `make pilot` | records the live feed of one line to `data/pilot.sqlite` |
 | `make track` | records every AMBA bus position, once a minute, to `data/track.sqlite` (~1 GB a day) |
 | `docker compose run --rm app alembic upgrade head` | runs the migrations from the app image, without uv |
+| `make import-docker`, `make holidays-docker` | the same imports from the app image (rebuild it with `make image` first), with `data/` and `holidays.csv` mounted read-only |
 
 When the app runs in Docker:
 
