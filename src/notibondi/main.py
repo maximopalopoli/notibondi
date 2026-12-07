@@ -38,13 +38,20 @@ from notibondi.realtime import (
 from notibondi.routes import (
     LINE_NAME,
     LINE_NAME_PATTERN,
+    BusOnRoute,
+    Direction,
     Route,
     get_route,
+    headway_minutes,
     line_groups,
+    place_buses,
+    recent_departures,
+    route_directions,
     route_exists,
     route_geojson,
     route_headsigns,
     search_routes,
+    trip_ends,
 )
 from notibondi.schedules import Arrival, next_arrivals, now
 from notibondi.static_url import StaticUrl
@@ -792,9 +799,89 @@ def search_routes_partial(
     )
 
 
-@app.get("/routes/{route_id}", response_class=HTMLResponse, include_in_schema=False)
-def route_page(route_id: str, request: Request, conn: Conn):
+def route_or_404(conn: Connection, route_id: str) -> Route:
     route = get_route(conn, route_id)
     if route is None:
         raise HTTPException(status_code=404, detail="Route not found")
-    return templates.TemplateResponse(request, "route.html", {"route": route})
+    return route
+
+
+def direction_panel(
+    conn: Connection, live: LiveFeed, route: Route, direction: Direction, at: datetime
+) -> dict:
+    """What the line's panel says about one direction: its live buses, how
+    often it leaves now, and its stops in order with the buses between them."""
+    name = route.route_short_name
+    # In the feed at all, even with no bus right now: "0 en vivo" is news,
+    # a line the feed doesn't carry is "solo horario". Before the first
+    # positions (just started, or the feed down since then) we can't tell
+    number = line_number(name)
+    if live.vehicles_at is None:
+        reports_live = None
+    else:
+        reports_live = name in live.lines.values() or (
+            number is not None and number in live.unknown_branch.values()
+        )
+    buses = [
+        BusOnRoute(
+            label=f["properties"]["label"],
+            lon=f["geometry"]["coordinates"][0],
+            lat=f["geometry"]["coordinates"][1],
+            branch_known=f["properties"]["branch_known"],
+        )
+        for f in vehicles_geojson(live, name, time.time())["features"]
+        if f["properties"]["direction_id"] == direction.direction_id
+    ]
+    departures = recent_departures(conn, route.route_id, direction.direction_id, at)
+    return {
+        "route": route,
+        "direction": direction,
+        "reports_live": reports_live,
+        "live_count": sum(b.branch_known for b in buses),
+        "unsure_count": sum(not b.branch_known for b in buses),
+        "headway": headway_minutes(departures),
+        "departures": len(departures),
+        "buses_after": place_buses(direction.stops, buses),
+    }
+
+
+@app.get("/routes/{route_id}", response_class=HTMLResponse, include_in_schema=False)
+def route_page(route_id: str, request: Request, conn: Conn, live: Live, at: Now):
+    route = route_or_404(conn, route_id)
+    directions = route_directions(conn, route_id)
+    context = {
+        "route": route,
+        "directions": directions,
+        "ends": trip_ends([(d.direction_id, d.trip_headsign) for d in directions]),
+    }
+    # The first direction comes with the page; the buttons load the other
+    if directions:
+        context |= direction_panel(conn, live, route, directions[0], at)
+    return templates.TemplateResponse(request, "route.html", context)
+
+
+@app.get(
+    "/partials/routes/{route_id}/directions/{direction_id}",
+    response_class=HTMLResponse,
+    include_in_schema=False,
+)
+def route_direction_partial(
+    route_id: str,
+    direction_id: int,
+    request: Request,
+    conn: Conn,
+    live: Live,
+    at: Now,
+):
+    route = route_or_404(conn, route_id)
+    direction = next(
+        (d for d in route_directions(conn, route_id) if d.direction_id == direction_id),
+        None,
+    )
+    if direction is None:
+        raise HTTPException(status_code=404, detail="Direction not found")
+    return templates.TemplateResponse(
+        request,
+        "partials/route_direction.html",
+        direction_panel(conn, live, route, direction, at),
+    )

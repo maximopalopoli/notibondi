@@ -390,7 +390,7 @@ def test_route_page_shows_name_and_description(client):
     response = client.get("/routes/1001")
 
     assert response.status_code == 200
-    assert "<h1>152A</h1>" in response.text
+    assert "152A</span>" in response.text
     assert "La Boca - Olivos" in response.text
 
 
@@ -426,7 +426,7 @@ def test_route_page_works_for_a_route_without_trips(client):
     response = client.get("/routes/1002")
 
     assert response.status_code == 200
-    assert "<h1>152B</h1>" in response.text
+    assert "152B</span>" in response.text
 
 
 def test_route_page_returns_404_for_unknown_route(client):

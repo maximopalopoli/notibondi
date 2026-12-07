@@ -1,9 +1,21 @@
 import json
+import math
 import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from itertools import groupby
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
+
+from notibondi.schedules import (
+    BUENOS_AIRES,
+    DAY_SECONDS,
+    MAX_SERVICE_SECONDS,
+    from_gtfs_time,
+    service_for,
+    to_gtfs_time,
+)
 
 # search_routes puts the line name inside a regex, so only letters and digits
 LINE_NAME_PATTERN = "^[0-9A-Za-z]{1,10}$"
@@ -204,3 +216,153 @@ def get_route(conn: Connection, route_id: str) -> Route | None:
         {"route_id": route_id},
     ).one_or_none()
     return Route(**row._mapping) if row else None
+
+
+# "Pasa cada N min": the scheduled departures of the last hour
+HEADWAY_WINDOW_SECONDS = 3600
+
+
+def _departures_in_service(
+    conn: Connection,
+    route_id: str,
+    direction_id: int,
+    service_id: str,
+    start: int,
+    end: int,
+) -> list[int]:
+    """Seconds of the trips of one service at the first stop of the
+    direction, from start to end (both included). The first stop of
+    route_stops, not each trip's own: stop_times has no index by trip
+    (29 million rows), and (stop_id, arrival_time) makes this ~3 ms."""
+    rows = conn.execute(
+        text("""
+            SELECT st.arrival_time
+            FROM stop_times st
+            JOIN trips t ON t.trip_id = st.trip_id
+            WHERE st.stop_id = (
+                SELECT stop_id FROM route_stops
+                WHERE route_id = :route_id AND direction_id = :direction_id
+                ORDER BY stop_sequence
+                LIMIT 1
+            )
+            AND t.route_id = :route_id
+            AND t.direction_id = :direction_id
+            AND t.service_id = :service_id
+            AND st.arrival_time >= :start AND st.arrival_time <= :end
+        """),
+        {
+            "route_id": route_id,
+            "direction_id": direction_id,
+            "service_id": service_id,
+            "start": to_gtfs_time(start),
+            "end": to_gtfs_time(end),
+        },
+    ).scalars()
+    return [from_gtfs_time(value) for value in rows]
+
+
+def recent_departures(
+    conn: Connection, route_id: str, direction_id: int, at: datetime
+) -> list[int]:
+    """When the direction's trips left its first stop in the last hour, in
+    seconds of the day, sorted. Today's service (holidays included, see
+    service_for) and, after midnight, yesterday's one still running
+    (its 24:xx times, moved back to today's clock)."""
+    at = at.astimezone(BUENOS_AIRES)
+    today = at.date()
+    end = at.hour * 3600 + at.minute * 60 + at.second
+    start = end - HEADWAY_WINDOW_SECONDS
+
+    found = []
+    service = service_for(conn, today)
+    if service is not None:
+        found += _departures_in_service(
+            conn, route_id, direction_id, service, max(start, 0), end
+        )
+
+    yesterday_start = start + DAY_SECONDS
+    yesterday_end = min(end + DAY_SECONDS, MAX_SERVICE_SECONDS)
+    if yesterday_start <= yesterday_end:
+        service = service_for(conn, today - timedelta(days=1))
+        if service is not None:
+            found += [
+                seconds - DAY_SECONDS
+                for seconds in _departures_in_service(
+                    conn,
+                    route_id,
+                    direction_id,
+                    service,
+                    yesterday_start,
+                    yesterday_end,
+                )
+            ]
+    return sorted(found)
+
+
+def headway_minutes(departures: list[int]) -> int | None:
+    """Every how many minutes it leaves: the average gap between the
+    departures, rounded. None with fewer than two (nothing to measure)."""
+    if len(departures) < 2:
+        return None
+    gap = (departures[-1] - departures[0]) / (len(departures) - 1)
+    return max(1, round(gap / 60))
+
+
+@dataclass(frozen=True)
+class BusOnRoute:
+    label: str  # the bus's number in the feed ("interno"), maybe empty
+    lat: float
+    lon: float
+    branch_known: bool
+
+
+def _distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Good enough to compare: a flat map, with the longitude narrowed"""
+    dx = (lon1 - lon2) * math.cos(math.radians((lat1 + lat2) / 2))
+    return math.hypot(dx, lat1 - lat2)
+
+
+def place_buses(
+    stops: list[RouteStop], buses: list[BusOnRoute]
+) -> list[list[BusOnRoute]]:
+    """The buses in the list of stops: result[i] are the ones between stop i
+    and stop i + 1 (the last one: at or after the last stop). A bus goes
+    next to its nearest stop, on the side of the nearer neighbor. A guess
+    from the position only: where both directions share a street, a bus
+    may land a stop early or late."""
+    after: list[list[BusOnRoute]] = [[] for _ in stops]
+    if not stops:
+        return after
+
+    def far(i: int, bus: BusOnRoute) -> float:
+        return _distance(stops[i].lat, stops[i].lon, bus.lat, bus.lon)
+
+    last = len(stops) - 1
+    for bus in buses:
+        nearest = min(range(len(stops)), key=lambda i: far(i, bus))
+        before, next_ = nearest - 1, nearest + 1
+        if before < 0:
+            # By the first stop, before or after it: after it
+            between_before = False
+        elif nearest == last:
+            # By the last stop: before it only if it's still on the way,
+            # closer to the stop before than the last one is
+            far_last = _distance(
+                stops[before].lat, stops[before].lon, stops[last].lat, stops[last].lon
+            )
+            between_before = far(before, bus) < far_last
+        else:
+            between_before = far(before, bus) < far(next_, bus)
+        after[before if between_before else nearest].append(bus)
+    return after
+
+
+def trip_ends(directions: list[tuple[int, str]]) -> str | None:
+    """ "Liniers ⇄ Retiro" from "a Retiro" (0) and "a Liniers" (1): where
+    each direction goes, the way back first. None without two of them."""
+    names = {
+        d: re.sub(r"^a\s+", "", headsign or "").strip() for d, headsign in directions
+    }
+    if len(names) < 2 or not all(names.values()):
+        return None
+    return f"{names[1]} ⇄ {names[0]}"

@@ -17,6 +17,9 @@
   --danger: #b00020;
   --star: #e6a700;
   --star-off: #64748b;
+  /* A line's two directions on its map (route_layers.js) */
+  --direction-0: #2563eb;
+  --direction-1: #dc2626;
   /* The line colors: the same as PALETTE in line_colors.py (a test checks
      it). White on each one >= 4.5:1 */
   --line-0: #c2410c;
@@ -939,7 +942,8 @@ label[for="search"] {
   display: none;
 }
 
-.full-map #stops-map {
+.full-map #stops-map,
+.full-map #map {
   position: fixed;
   z-index: 0;
   inset: 0 0 calc(var(--tabs-h) + env(safe-area-inset-bottom));
@@ -1058,7 +1062,8 @@ label[for="search"] {
     display: block;
   }
 
-  .full-map #stops-map {
+  .full-map #stops-map,
+  .full-map #map {
     inset: 5rem 0 0 24rem;
   }
 
@@ -1098,4 +1103,138 @@ label[for="search"] {
     border-radius: 0 var(--radius-m) 0 0;
     box-shadow: 0.25rem 0 1.5rem rgb(20 33 61 / 15%);
   }
+}
+
+/* The line page's sheet (route.html) */
+.back {
+  margin: 0 0 0.5rem;
+}
+
+.route-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  line-height: 1.2;
+}
+
+.line-chip.big {
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  font-size: 1.4rem;
+}
+
+.route-desc {
+  margin: -0.25rem 0 0.75rem;
+}
+
+/* Like the line map's legend: blue one way, red the other */
+.swatch-0 {
+  background: var(--direction-0);
+}
+
+.swatch-1 {
+  background: var(--direction-1);
+}
+
+/* Live buses, frequency, stops: three boxes side by side */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts li {
+  padding: 0.6rem;
+  border-radius: var(--radius-s);
+  background: var(--muted-bg);
+  color: var(--text-2);
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+.facts strong {
+  display: block;
+  color: var(--navy);
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+
+/* The stops in order on a line, like a subway map, and the buses
+   between them */
+.route-stops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-stop {
+  position: relative;
+  padding: 0 0 0 1.75rem;
+}
+
+/* The line down the side, and a dot for each stop */
+.route-stop::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0.55rem;
+  width: 0.2rem;
+  background: var(--border-strong);
+}
+
+.route-stop:first-child::before {
+  top: 1.35rem;
+}
+
+.route-stop:last-child::before {
+  bottom: auto;
+  height: 1.35rem;
+}
+
+.route-stop::after {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  left: 0.3rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  box-sizing: border-box;
+  border: 0.2rem solid var(--navy);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.route-stop a {
+  display: block;
+  padding: 0.75rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.route-stop a:hover {
+  text-decoration: underline;
+}
+
+.bus-between {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  margin: 0 0 0.25rem -1.6rem;
+  padding: 0.2rem 0.6rem 0.2rem 0.35rem;
+  border-radius: 1rem;
+  color: var(--surface);
+  background: var(--navy);
+  font-size: 0.85rem;
+  position: relative;
+  z-index: 1;
+}
+
+.bus-between.unsure {
+  color: var(--text-2);
+  background: var(--muted-bg);
 }

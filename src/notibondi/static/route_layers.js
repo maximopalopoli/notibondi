@@ -63,8 +63,13 @@ const RouteLayers = (() => {
     return ctx.getImageData(0, 0, size, size);
   }
 
-  // Once, after the map's "load": empty sources and their layers
-  function add(map) {
+  // Once, after the map's "load": empty sources and their layers.
+  // options.legend: false when the page has its own direction picker (the
+  // line page); options.padding(): the fit's padding, if not 40 all round
+  let padding = () => 40;
+
+  function add(map, options = {}) {
+    if (options.padding) padding = options.padding;
     map.addSource("route", { type: "geojson", data: EMPTY });
     map.addSource("vehicles", { type: "geojson", data: EMPTY });
 
@@ -151,6 +156,9 @@ const RouteLayers = (() => {
       },
     });
 
+    tapStops(map);
+    if (options.legend === false) return;
+
     legend = document.createElement("div");
     legend.className = "directions";
     legend.setAttribute("role", "group");
@@ -161,8 +169,6 @@ const RouteLayers = (() => {
       if (button) pick(map, button);
     });
     map.getContainer().after(legend);
-
-    tapStops(map);
   }
 
   // A stop is a 4 px circle: a finger misses it. Look in a box around the
@@ -230,6 +236,8 @@ const RouteLayers = (() => {
 
   // A new branch: its directions, and both shown again
   function showLegend(map, data) {
+    // Without a legend the page picks the direction: keep its pick
+    if (!legend) return;
     showDirection(map, null);
     const directions = directionsOf(data);
     // With one direction there's nothing to pick nor to tell apart
@@ -293,7 +301,7 @@ const RouteLayers = (() => {
     for (const line of lines) {
       for (const point of line.geometry.coordinates) bounds.extend(point);
     }
-    map.fitBounds(bounds, { padding: 40 });
+    map.fitBounds(bounds, { padding: padding() });
   }
 
   async function refresh(map, url, call, onVehicles) {
@@ -314,5 +322,5 @@ const RouteLayers = (() => {
   }
 
   // arrowImage too: the stops map draws its own path with the same arrows
-  return { add, show, arrowImage };
+  return { add, show, showDirection, arrowImage };
 })();

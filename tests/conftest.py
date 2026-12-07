@@ -82,6 +82,7 @@ def client(app_engine, gtfs_loaded):
     app.dependency_overrides[get_engine] = lambda: app_engine
     # The lifespan (and so the worker) doesn't run in tests. An empty LiveFeed
     # is degraded, so routes fall back to the schedule unless a test says so.
-    app.dependency_overrides[get_live] = LiveFeed
+    # A lambda, not the class: FastAPI would read its fields as query params
+    app.dependency_overrides[get_live] = lambda: LiveFeed()
     yield TestClient(app)
     app.dependency_overrides.clear()

@@ -1,21 +1,52 @@
 {% extends "base.html" %}
 
-{% block layout %}map-page{% endblock %}
+{# Like the stops page: the map is the screen, the line in a sheet over it #}
+{% block layout %}map-page full-map{% endblock %}
 
 {% block scripts %}
 {% include "partials/map_scripts.html" %}
 <script src="{{ static_url('route_layers.js') }}" defer></script>
+<script src="{{ static_url('sheet.js') }}" defer></script>
 <script src="{{ static_url('route.js') }}" defer></script>
 {% endblock %}
 
 {% block content %}
-<p><a href="/routes">← Buscar otra línea</a></p>
-<h1>{{ route.route_short_name }}</h1>
-<p>{{ route.route_desc }}</p>
 <div id="map"
      data-geojson-url="/api/v1/routes/{{ route.route_id }}/geojson"
      data-vehicles-url="/api/v1/routes/{{ route.route_id }}/vehicles"></div>
-<p id="no-live" hidden>Sin datos en vivo para esta línea.</p>
-<p id="unknown-branch" hidden>Los círculos claros son colectivos de esta línea
-  sin ramal conocido: pueden ser de otro ramal.</p>
+
+<section id="sheet" class="sheet" data-height="half" data-map="map"
+         aria-labelledby="sheet-title">
+  <button type="button" class="handle" aria-controls="sheet"
+          aria-label="Agrandar la lista"></button>
+  <p class="back"><a href="/routes">← Buscar otra línea</a></p>
+  <h1 id="sheet-title" class="route-title">
+    <span class="{{ chip_class(route.route_short_name) }} big">{{ route.route_short_name }}</span>
+    <span>{{ ends or route.route_desc }}</span>
+  </h1>
+  {% if ends %}<p class="note route-desc">{{ route.route_desc }}</p>{% endif %}
+
+  {% if directions | length > 1 %}
+  {# Same buttons as the line map's legend: route.js shows only this
+     direction on the map, htmx brings its stops #}
+  <div class="directions" role="group" aria-label="Sentido">
+    {% for d in directions %}
+    <button type="button" data-direction="{{ d.direction_id }}"
+            aria-pressed="{{ 'true' if loop.first else 'false' }}"
+            hx-get="/partials/routes/{{ route.route_id }}/directions/{{ d.direction_id }}"
+            hx-target="#direction"
+            hx-swap="outerHTML">
+      <span class="swatch swatch-{{ d.direction_id }}"></span>
+      {{ d.trip_headsign or ('Ida' if d.direction_id == 0 else 'Vuelta') }}
+    </button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if directions %}
+  {% include "partials/route_direction.html" %}
+  {% else %}
+  <p class="note">Esta línea no tiene recorridos en el horario.</p>
+  {% endif %}
+</section>
 {% endblock %}

@@ -29,7 +29,7 @@ const Sheet = (() => {
   // what it fits inside what you can see. 0 on a computer (side panel)
   function covered() {
     if (matchMedia("(min-width: 48rem)").matches) return 0;
-    const map = document.getElementById("stops-map").getBoundingClientRect();
+    const map = document.getElementById(sheet.dataset.map).getBoundingClientRect();
     return Math.max(0, map.bottom - sheet.getBoundingClientRect().top);
   }
 

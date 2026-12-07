@@ -1,0 +1,49 @@
+{# One direction of a line, in its panel (route.html): three facts and its
+   stops in order with the buses between them. Every 30 s it asks for
+   itself again, so the buses move along the list #}
+<div id="direction" data-direction="{{ direction.direction_id }}"
+     hx-get="/partials/routes/{{ route.route_id }}/directions/{{ direction.direction_id }}"
+     hx-trigger="every 30s"
+     hx-swap="outerHTML">
+  <ul class="facts">
+    <li>
+      {% if reports_live %}
+      <strong>{{ live_count }}</strong> en vivo
+      {% elif reports_live is none %}
+      <strong>—</strong> en vivo, sin datos todavía
+      {% else %}
+      <strong>Solo horario</strong> sin datos en vivo
+      {% endif %}
+    </li>
+    <li>
+      {% if headway %}
+      pasa cada <strong>{{ headway }} min</strong>
+      {% elif departures == 1 %}
+      <strong>1 salida</strong> en la última hora
+      {% else %}
+      <strong>Sin salidas</strong> en la última hora
+      {% endif %}
+    </li>
+    <li><strong>{{ direction.stops | length }}</strong> paradas</li>
+  </ul>
+  {% if unsure_count %}
+  <p class="note">Y {{ unsure_count }} sin ramal confirmado, que pueden ser de
+    otro ramal (en la lista, en gris).</p>
+  {% endif %}
+
+  <ol class="route-stops" aria-label="Paradas {{ direction.trip_headsign }}">
+    {% for stop in direction.stops %}
+    {% set query = query_string(line=route.route_short_name) %}
+    <li class="route-stop">
+      <a class="open-detail" href="/stops/{{ stop.stop_id }}{{ query }}"
+         data-detail="/partials/stops/{{ stop.stop_id }}/detail{{ query }}">{{ stop.stop_name }}</a>
+      {% for bus in buses_after[loop.index0] %}
+      <p class="bus-between{% if not bus.branch_known %} unsure{% endif %}">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 16c0 .88.39 1.67 1 2.22V20a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h8v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4S4 2.5 4 6v10zm3.5 1a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm1.5-6H6V6h12v5z"/></svg>
+        Colectivo{% if bus.label %} {{ bus.label }}{% endif %}{% if not bus.branch_known %}, ramal sin confirmar{% endif %}
+      </p>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+</div>
