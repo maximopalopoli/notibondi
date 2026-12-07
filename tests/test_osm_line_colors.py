@@ -68,4 +68,5 @@ def test_the_csv_has_a_hex_per_line():
     for row in rows:
         assert re.fullmatch(r"\d+", row["number"])
         assert re.fullmatch(r"#[0-9a-f]{6}", row["color"])
+        assert re.fullmatch(r"(#[0-9a-f]{6})?", row["color2"])
         assert row["source"] in {"osm", "manual"}

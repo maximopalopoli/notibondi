@@ -2,6 +2,8 @@ number,color,color2,source,osm
 1,#ffff61,,osm,#ffff61x2
 2,#d32f2f,,osm,redx2
 4,#1e5bb8,,osm,bluex4
+5,#2d7fd3,#ffffff,manual,
+6,#1e8a4a,#ffffff,manual,
 7,#007dc5,,osm,#007dc5x4
 8,#007dc5,,osm,#007dc5x10 #0079efx1
 9,#007dc5,,osm,#007dc5x6
@@ -13,6 +15,7 @@ number,color,color2,source,osm
 20,#d32f2f,,osm,redx4
 21,#0079ef,,osm,#0079efx16
 22,#0f766e,,osm,tealx2
+23,#1f6b3f,#ffffff,manual,
 24,#2e7d32,,osm,greenx4
 25,#007dc5,,osm,#007dc5x2
 26,#1e5bb8,,osm,bluex2
@@ -49,6 +52,7 @@ number,color,color2,source,osm
 70,#2e7d32,,osm,greenx2
 71,#1e5bb8,,osm,bluex6
 74,#0079ef,,osm,#0079efx2
+75,#d32f2f,,manual,
 76,#007dc5,,osm,#007dc5x2
 78,#2e7d32,,osm,greenx4
 79,#0079ef,,osm,#0079efx2
@@ -58,6 +62,7 @@ number,color,color2,source,osm
 86,#1e5bb8,,osm,bluex12
 87,#2e7d32,,osm,greenx4
 88,#2e7d32,,osm,greenx6
+90,#d7261e,#ffffff,manual,
 91,#2e7d32,,osm,greenx4
 92,#40e0d0,,osm,#40e0d0x4
 93,#2e7d32,,osm,greenx4
@@ -65,6 +70,7 @@ number,color,color2,source,osm
 96,#d32f2f,,osm,redx21
 97,#1e5bb8,,osm,bluex2
 98,#f2c200,,osm,yellowx14
+99,#1d7a46,#ffffff,manual,
 100,#d32f2f,,osm,redx6
 101,#2e7d32,,osm,greenx4
 102,#d32f2f,,osm,redx2
@@ -115,6 +121,7 @@ number,color,color2,source,osm
 169,#1e5bb8,,osm,bluex6
 172,#feb600,,osm,#feb600x4
 174,#feb600,,osm,#feb600x6
+175,#1f6fd1,#ffffff,manual,
 176,#1d2b4f,,osm,#1d2b4fx16
 177,#007dc5,,osm,#007dc5x1 #0079efx1
 178,#d32f2f,,osm,redx8
