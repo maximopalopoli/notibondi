@@ -92,8 +92,8 @@ def test_stops_page_has_its_own_title_and_heading():
     response = client.get("/stops")
 
     assert response.status_code == 200
-    assert "<title>Paradas cerca · notibondi</title>" in response.text
-    assert '<h1 id="sheet-title">Paradas cerca</h1>' in response.text
+    assert "<title>Paradas cercanas · notibondi</title>" in response.text
+    assert '<h1 id="sheet-title">Paradas cercanas</h1>' in response.text
     # The name in the header goes back home
     assert '<a class="brand" href="/">notibondi</a>' in response.text
 

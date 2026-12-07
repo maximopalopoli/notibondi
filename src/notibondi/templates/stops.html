@@ -11,7 +11,7 @@
 <script src="{{ static_url('stops_map.js') }}" defer></script>
 {% endblock %}
 
-{% block title %}Paradas cerca · notibondi{% endblock %}
+{% block title %}Paradas cercanas · notibondi{% endblock %}
 
 {% block content %}
 {# Behind everything. Hidden only if it can't be drawn (no WebGL) #}
@@ -36,7 +36,7 @@
          aria-labelledby="sheet-title">
   <button type="button" class="handle" aria-controls="sheet"
           aria-label="Agrandar la lista"></button>
-  <h1 id="sheet-title">Paradas cerca</h1>
+  <h1 id="sheet-title">Paradas cercanas</h1>
   <div id="stops"><p>Buscando paradas cerca tuyo…</p></div>
 
   <label for="search">Buscar parada por nombre</label>
