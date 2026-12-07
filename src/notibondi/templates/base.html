@@ -6,7 +6,7 @@
   <title>{% block title %}notibondi{% endblock %}</title>
   {# Installable on a phone (PWA): its name, icons and colors #}
   <link rel="manifest" href="{{ static_url('manifest.webmanifest') }}">
-  <meta name="theme-color" content="#1a73e8">
+  <meta name="theme-color" content="#1a56c4">
   {# htmx runs expressions (the brackets in a trigger, hx-on, js:) with eval.
      None of the templates need it, and a CSP without 'unsafe-eval' is stricter #}
   <meta name="htmx-config" content='{"allowEval": false}'>
@@ -23,7 +23,8 @@
   <script src="{{ static_url('favorites.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
-<body>
+{# Text pages keep a readable width; map pages use the whole screen #}
+<body class="{% block layout %}text-page{% endblock %}">
   <header class="top">
     {# The home page's title is the name; the other pages have their own h1 #}
     {% block brand %}<a class="brand" href="/">notibondi</a>{% endblock %}

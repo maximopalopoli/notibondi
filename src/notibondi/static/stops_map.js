@@ -5,7 +5,7 @@
 const mapEl = document.getElementById("stops-map");
 const stopsEl = document.getElementById("stops");
 
-const ME = "#1a73e8";
+const ME = "#1a56c4";
 const BUS = "#facc15";
 // The path of the tapped line: dark, so it doesn't look like you (blue)
 const PATH = "#374151";

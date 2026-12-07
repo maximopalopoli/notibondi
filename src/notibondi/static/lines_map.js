@@ -3,7 +3,7 @@
 // branch you pick from the list (route_layers.js) without leaving the page.
 
 const OBELISCO = [-58.3816, -34.6037]; // [lon, lat]
-const ME = "#1a73e8";
+const ME = "#1a56c4";
 
 const map = new maplibregl.Map({
   container: "lines-map",
