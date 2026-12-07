@@ -47,6 +47,10 @@ fmt:
 	uv run ruff check --fix .
 	uv run ruff format .
 
+# static/line_colors.css, from src/notibondi/line_colors.csv (after editing it)
+colors:
+	uv run python -m notibondi.line_colors
+
 pilot:
 	uv run python pilot/recorder.py
 

@@ -11,7 +11,6 @@ from google.transit import gtfs_realtime_pb2
 from notibondi import worker
 from notibondi.config import Settings
 from notibondi.gcba import GcbaError
-from notibondi.line_colors import line_color
 from notibondi.realtime import Vehicle, collect_stops_by_route
 from notibondi.schedules import BUENOS_AIRES
 from notibondi.worker import (
@@ -664,8 +663,8 @@ def test_vehicles_geojson_makes_one_point_per_bus(live_108):
         "timestamp": 1794830100,
         "direction_id": 0,
         "branch_known": True,
-        "color": line_color("108A"),
-        "outline": "#ffffff",
+        "color": "#007dc5",
+        "outline": "#000000",
     }
 
 

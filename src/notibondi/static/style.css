@@ -252,8 +252,10 @@ body {
   margin: -0.4rem 0 0.75rem;
 }
 
-/* A line's chip: its number in white on its color (line_colors.py picks the
-   class). The same in every list; 40 px tall, so as a button it's tappable */
+/* A line's chip: its number on its color, in white or black, whichever
+   reads (line_colors.py picks the class: line-c0..7 here, line-n<number> in
+   line_colors.css). The same in every list; 40 px tall, so as a button it's
+   tappable */
 .line-chip {
   display: inline-flex;
   align-items: center;
@@ -271,13 +273,13 @@ body {
   white-space: nowrap;
   text-decoration: none;
   vertical-align: middle;
-  color: var(--surface);
+  color: var(--chip-ink, var(--surface));
   background: var(--chip);
 }
 
 /* a:hover would turn the number blue */
 .line-chip:hover {
-  color: var(--surface);
+  color: var(--chip-ink, var(--surface));
 }
 
 .line-c0 { --chip: var(--line-0); }
@@ -479,6 +481,7 @@ input[type="search"] {
 }
 
 .unreachable .line-chip {
+  --chip-ink: var(--surface);
   background: var(--text-2);
 }
 

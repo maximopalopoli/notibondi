@@ -11,10 +11,13 @@ import pytest
 
 from notibondi import main
 from notibondi.line_colors import (
+    COLORS,
+    CSS,
     PALETTE,
     chip_class,
     line_color,
     line_color_index,
+    line_colors_css,
     outline_color,
 )
 from notibondi.realtime import Vehicle
@@ -40,8 +43,14 @@ def contrast(a: str, b: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
-@pytest.mark.parametrize("name", ["152A", "60", "505R3", "1 B", "Expreso"])
-def test_the_color_is_always_in_the_palette(name):
+def test_a_line_has_the_color_of_its_buses():
+    # line_colors.csv: the 108's buses are blue
+    assert line_color("108A") == "#007dc5"
+    assert chip_class("108A") == "line-chip line-n108"
+
+
+@pytest.mark.parametrize("name", ["707", "Expreso"])
+def test_a_line_without_a_known_color_gets_one_of_the_palette(name):
     assert line_color(name) in PALETTE
     assert chip_class(name) == f"line-chip line-c{line_color_index(name)}"
 
@@ -49,6 +58,18 @@ def test_the_color_is_always_in_the_palette(name):
 def test_the_branches_of_a_number_share_its_color():
     assert line_color("152A") == line_color("152B") == line_color("152")
     assert line_color("1 B") == line_color("1")
+    assert chip_class("505R3") == chip_class("505")
+
+
+def test_the_css_of_the_line_colors_is_up_to_date():
+    # Edited the CSV? `make colors` writes the CSS again
+    assert CSS.read_text() == line_colors_css(COLORS)
+
+
+@pytest.mark.parametrize("number", sorted(COLORS, key=int))
+def test_the_number_on_a_chip_is_readable(number):
+    color, _ = COLORS[number]
+    assert contrast(outline_color(color), color) >= 4.5
 
 
 def test_the_color_is_the_same_in_another_process():

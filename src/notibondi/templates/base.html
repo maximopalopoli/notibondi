@@ -15,6 +15,8 @@
   <link rel="icon" href="{{ static_url('icon-192.png') }}" type="image/png">
   <link rel="apple-touch-icon" href="{{ static_url('icon-180.png') }}">
   <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  {# Each line's color (line_colors.py), after the palette it overrides #}
+  <link rel="stylesheet" href="{{ static_url('line_colors.css') }}">
   {# Our own map tiles when the server has them (basemap.js) #}
   {% set tiles = tiles_url() %}
   {% if tiles %}<meta name="basemap-tiles" content="{{ tiles }}">{% endif %}
