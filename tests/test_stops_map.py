@@ -13,6 +13,8 @@ from notibondi.realtime import Vehicle
 from notibondi.stops import find_nearby_stops, stop_lines
 from notibondi.worker import LiveFeed
 
+STATIC = Path(__file__).parent.parent / "src" / "notibondi" / "static"
+
 PLAZA_ITALIA = {"lat": -34.581, "lon": -58.421}
 PLAZA_ITALIA_STOP = "6490106165"  # 152A and 505R3
 ONLY_505R3_STOP = "691100952"
@@ -144,13 +146,45 @@ def test_stop_vehicles_of_an_unknown_stop_is_404(client):
 # The page
 
 
-def test_stops_page_has_a_hidden_map_and_its_scripts(client):
+def test_stops_page_has_a_map_and_its_scripts(client):
     html = client.get("/stops").text
 
-    # Hidden until there are stops: an empty map looks broken
-    assert '<div id="stops-map" hidden></div>' in html
+    # The whole screen, from the start: the city until the stops come
+    assert '<div id="stops-map"></div>' in html
     assert "/static/maplibre-gl.js" in html
-    assert "/static/stops_map.js" in html
+    # stops_map.js uses Sheet: deferred scripts run in order
+    assert html.index("/static/sheet.js") < html.index("/static/stops_map.js")
+
+
+def test_the_stops_page_is_a_full_screen_map_with_a_sheet(client):
+    html = client.get("/stops").text
+
+    assert '<body class="map-page full-map">' in html
+    assert '<form id="address-form" class="address map-search"' in html
+    # The label is still there for screen readers
+    assert '<label for="address" class="visually-hidden">Tu dirección</label>' in html
+    sheet = html[html.index('<section id="sheet"') : html.index("</section>")]
+    assert 'data-height="half"' in sheet
+    assert '<button type="button" class="handle" aria-controls="sheet"' in sheet
+    # The list and the search by name are in it
+    assert '<div id="stops">' in sheet
+    assert 'id="search-results"' in sheet
+
+
+def test_the_sheet_has_three_heights():
+    js = (STATIC / "sheet.js").read_text()
+
+    assert 'const NEXT = { peek: "half", half: "full", full: "peek" };' in js
+
+
+def test_a_stop_tapped_on_the_map_opens_its_panel():
+    js = (STATIC / "stops_map.js").read_text()
+
+    # Its "Ver parada" link: ui.js opens the panel with its own address
+    assert "> a.open-detail`" in js
+    assert "link.click();" in js
+    # Not moved to the top of the list any more
+    assert "pinToTop" not in js
 
 
 def test_static_serves_the_stops_map_script(client):

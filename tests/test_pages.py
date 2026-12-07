@@ -93,7 +93,7 @@ def test_stops_page_has_its_own_title_and_heading():
 
     assert response.status_code == 200
     assert "<title>Paradas cerca · notibondi</title>" in response.text
-    assert "<h1>Paradas cerca</h1>" in response.text
+    assert '<h1 id="sheet-title">Paradas cerca</h1>' in response.text
     # The name in the header goes back home
     assert '<a class="brand" href="/">notibondi</a>' in response.text
 

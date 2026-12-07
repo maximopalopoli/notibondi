@@ -1,42 +1,50 @@
 {% extends "base.html" %}
 
-{% block layout %}map-page{% endblock %}
+{# The map fills the screen: no page to scroll, only the sheet #}
+{% block layout %}map-page full-map{% endblock %}
 
 {% block scripts %}
 {% include "partials/map_scripts.html" %}
 <script src="{{ static_url('location.js') }}" defer></script>
 <script src="{{ static_url('route_layers.js') }}" defer></script>
+<script src="{{ static_url('sheet.js') }}" defer></script>
 <script src="{{ static_url('stops_map.js') }}" defer></script>
 {% endblock %}
 
 {% block title %}Paradas cerca · notibondi{% endblock %}
 
 {% block content %}
-<h1>Paradas cerca</h1>
+{# Behind everything. Hidden only if it can't be drawn (no WebGL) #}
+<div id="stops-map"></div>
 
 {# A form, not hx-trigger="input": Nominatim's policy forbids searching while typing #}
-<form id="address-form" class="address"
+<form id="address-form" class="address map-search"
       hx-get="/partials/stops/address"
       hx-target="#stops"
       hx-sync="this:replace">
-  <label for="address">Tu dirección</label>
+  <label for="address" class="visually-hidden">Tu dirección</label>
   <input type="search" id="address" name="q" maxlength="200"
-         placeholder="Ej: Triunvirato 3424" autocomplete="street-address"
+         placeholder="Tu dirección, ej: Triunvirato 3424" autocomplete="street-address"
          enterkeyhint="search">
   <button type="submit">Buscar</button>
 </form>
 
-{# Hidden until there are stops to show: an empty map looks broken #}
-<div id="stops-map" hidden></div>
+{# The list, in a sheet over the map: peek (only its title), half, or
+   full. The handle cycles them (sheet.js); on a computer it's a side
+   panel and the handle is hidden #}
+<section id="sheet" class="sheet" data-height="half" aria-labelledby="sheet-title">
+  <button type="button" class="handle" aria-controls="sheet"
+          aria-label="Agrandar la lista"></button>
+  <h1 id="sheet-title">Paradas cerca</h1>
+  <div id="stops"><p>Buscando paradas cerca tuyo…</p></div>
 
-<div id="stops"><p>Buscando paradas cerca tuyo…</p></div>
-
-<label for="search">Buscar parada por nombre</label>
-<input type="search" id="search" name="q" maxlength="100"
-       placeholder="Ej: plaza italia" autocomplete="off"
-       hx-get="/partials/stops/search"
-       hx-trigger="input changed delay:300ms, search"
-       hx-target="#search-results"
-       hx-sync="this:replace">
-<div id="search-results"></div>
+  <label for="search">Buscar parada por nombre</label>
+  <input type="search" id="search" name="q" maxlength="100"
+         placeholder="Ej: plaza italia" autocomplete="off"
+         hx-get="/partials/stops/search"
+         hx-trigger="input changed delay:300ms, search"
+         hx-target="#search-results"
+         hx-sync="this:replace">
+  <div id="search-results"></div>
+</section>
 {% endblock %}

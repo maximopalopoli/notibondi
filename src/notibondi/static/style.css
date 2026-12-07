@@ -915,3 +915,187 @@ label[for="search"] {
   font-weight: 800;
   color: var(--blue);
 }
+
+/* For screen readers only: still read, not seen */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A full-screen map page (stops.html): the map behind everything, the
+   address floating on top, and the list in a sheet over the map. The page
+   itself never scrolls, only the sheet */
+.full-map {
+  overflow: hidden;
+}
+
+/* On a phone the bar at the bottom already goes home: no name on top
+   (the bar is inside the header, so only the name goes) */
+.full-map .brand {
+  display: none;
+}
+
+.full-map #stops-map {
+  position: fixed;
+  z-index: 0;
+  inset: 0 0 calc(var(--tabs-h) + env(safe-area-inset-bottom));
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.map-search {
+  position: fixed;
+  z-index: 5;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: 0.75rem;
+  right: 0.75rem;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 0.35rem;
+  background: var(--surface);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-float);
+}
+
+.map-search input {
+  border: none;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+}
+
+.map-search button {
+  color: var(--surface);
+  background: var(--blue);
+  border: none;
+  border-radius: var(--radius-s);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.map-search button:hover {
+  background: var(--blue-hover);
+}
+
+/* The sheet: peek shows its handle and title, half the screen, or full
+   (leaving the address box in sight). sheet.js changes data-height */
+.sheet {
+  --sheet-h: 50dvh;
+  position: fixed;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom));
+  height: var(--sheet-h);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain; /* scrolling the list never moves the page */
+  padding: 0 1rem 1rem;
+  background: var(--surface);
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  box-shadow: var(--shadow-up);
+  transition: height 0.25s ease;
+}
+
+.sheet[data-height="peek"] {
+  --sheet-h: 6rem;
+  overflow: hidden;
+}
+
+.sheet[data-height="full"] {
+  --sheet-h: calc(100dvh - var(--tabs-h) - env(safe-area-inset-bottom) - 5rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    transition: none;
+  }
+}
+
+/* The handle: the whole width, a finger's height; the line in the middle
+   is what you see. Sticky, so it's there with the list scrolled down */
+.handle {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: block;
+  width: calc(100% + 2rem);
+  height: 2.75rem;
+  margin: 0 -1rem;
+  background: var(--surface);
+  border: none;
+  cursor: pointer;
+}
+
+.handle::before {
+  content: "";
+  display: block;
+  width: 2.75rem;
+  height: 0.3rem;
+  margin: 0 auto;
+  border-radius: 0.15rem;
+  background: var(--border-strong);
+}
+
+.handle:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -4px;
+}
+
+.sheet h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.4rem;
+}
+
+/* On a computer: the header on top, the list on the left, the map on the
+   right, the address over the map. The stop's panel stays on the right */
+@media (min-width: 48rem) {
+  .full-map .brand {
+    display: block;
+  }
+
+  .full-map #stops-map {
+    inset: 5rem 0 0 24rem;
+  }
+
+  .map-search {
+    top: 5.75rem;
+    left: calc(24rem + 0.75rem);
+    right: auto;
+    width: min(28rem, calc(100vw - 26rem));
+  }
+
+  .sheet,
+  .sheet[data-height] {
+    --sheet-h: auto;
+    top: 5rem;
+    bottom: 0;
+    right: auto;
+    width: 24rem;
+    overflow-y: auto;
+    padding-top: 1rem;
+    border-radius: 0 var(--radius-m) 0 0;
+    box-shadow: 0.25rem 0 1.5rem rgb(20 33 61 / 15%);
+    transition: none;
+  }
+
+  .handle {
+    display: none;
+  }
+}
+
+/* On the map page a stop's panel opens where the list is, on the left, and
+   Back leaves the list as it was */
+@media (min-width: 48rem) {
+  .full-map .detail {
+    left: 0;
+    right: auto;
+    box-sizing: border-box;
+    border-radius: 0 var(--radius-m) 0 0;
+    box-shadow: 0.25rem 0 1.5rem rgb(20 33 61 / 15%);
+  }
+}

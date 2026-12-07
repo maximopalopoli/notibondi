@@ -1,6 +1,7 @@
-// The map on the stops page: where you are (or the address you searched),
-// the stops near you, and the buses of the line you tapped under a stop.
-// The list stays the main thing; the map only helps to see where things are.
+// The map on the stops page, the whole screen behind the list's sheet
+// (sheet.js): where you are (or the address you searched), the stops near
+// you, and the buses of the line you tapped under a stop. Tapping a stop
+// on the map opens its panel (ui.js), and Back goes back to the list.
 
 const mapEl = document.getElementById("stops-map");
 const stopsEl = document.getElementById("stops");
@@ -41,8 +42,13 @@ function readList() {
   return { origin, stops };
 }
 
+// What the map fits must stay inside what you see: under the address box,
+// above the sheet
+function padding(around) {
+  return { top: 80, left: around, right: around, bottom: Sheet.covered() + around };
+}
+
 function createMap() {
-  mapEl.hidden = false;
   try {
     map = new maplibregl.Map({
       container: mapEl,
@@ -51,10 +57,12 @@ function createMap() {
       style: Basemap.style(),
     });
   } catch (error) {
-    // No WebGL, for example: the list works the same without the map
+    // No WebGL, for example: the list works the same without the map, and
+    // takes the whole screen
     console.error("could not create the map", error);
     mapEl.hidden = true;
     map = null;
+    Sheet.show("full");
     return;
   }
 
@@ -136,17 +144,14 @@ function createMap() {
       },
     });
 
-    // Tapping a stop on the map opens it in the list
+    // Tapping a stop on the map opens its panel, over the list, with its
+    // own address (/stops/{id}): its "Ver parada" link does that (ui.js)
     map.on("click", "stops", (event) => {
       const id = event.features[0].properties.stop_id;
-      const button = stopsEl.querySelector(`li[data-stop-id="${CSS.escape(id)}"] > .stop`);
-      if (!button) return;
-      const li = button.closest("li");
-      // Up to right under the map, instead of scrolling down to where it is
-      pinToTop(li);
-      // Already open: keep it open (a tap on the button would close it)
-      if (button.getAttribute("aria-expanded") !== "true") button.click();
-      li.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      const link = stopsEl.querySelector(`li[data-stop-id="${CSS.escape(id)}"] > a.open-detail`);
+      if (!link) return;
+      select(id);
+      link.click();
     });
     // Tapping a bus says which line it is (the map has no labels)
     map.on("click", "vehicles", (event) => {
@@ -167,29 +172,6 @@ function createMap() {
   });
 }
 
-// The stop opened from the map goes first in the list, under the map. Only
-// one at a time: the one before goes back to its place, by distance.
-let pinned = null;
-
-function pinToTop(li) {
-  if (pinned === li) return;
-  unpin();
-  li.parentElement.prepend(li);
-  pinned = li;
-}
-
-function unpin() {
-  if (!pinned) return;
-  const li = pinned;
-  pinned = null;
-  // data-order is its place in the list as the server sent it
-  const order = Number(li.dataset.order);
-  const after = [...li.parentElement.children].find(
-    (other) => other !== li && Number(other.dataset.order) > order,
-  );
-  li.parentElement.insertBefore(li, after ?? null);
-}
-
 function draw({ origin, stops }) {
   if (!ready) {
     pending = { origin, stops };
@@ -204,7 +186,7 @@ function draw({ origin, stops }) {
   bounds.extend(origin.geometry.coordinates);
   for (const stop of stops) bounds.extend(stop.geometry.coordinates);
   // maxZoom: with a single stop next to you, don't zoom into one building
-  map.fitBounds(bounds, { padding: 40, maxZoom: 17, animate: false });
+  map.fitBounds(bounds, { padding: padding(40), maxZoom: 17, animate: false });
 }
 
 // The stop whose arrivals are open: highlight it. No buses until a line is tapped.
@@ -287,7 +269,7 @@ function fitNearest(features) {
   for (const f of [...features].sort((a, b) => far(a) - far(b)).slice(0, 3)) {
     bounds.extend(f.geometry.coordinates);
   }
-  map.fitBounds(bounds, { padding: 50, maxZoom: 16 });
+  map.fitBounds(bounds, { padding: padding(50), maxZoom: 16 });
 }
 
 async function refreshVehicles(first = false) {
@@ -323,23 +305,30 @@ async function refreshVehicles(first = false) {
 // A new list of stops (location or address): draw it
 document.body.addEventListener("htmx:afterSwap", (event) => {
   if (event.detail.target !== stopsEl) return;
-  pinned = null;
-  stopsEl.querySelectorAll("ul.stops > li").forEach((li, i) => (li.dataset.order = i));
+  // A new list (or an error) is something to read: up from peek
+  if (Sheet.height() === "peek") Sheet.show("half");
   const found = readList();
   if (!found || found.stops.length === 0) {
-    // An error or no stops nearby: an empty map adds nothing
-    mapEl.hidden = true;
+    // An error or no stops nearby: nothing left on the map
     select(null);
+    if (ready) {
+      map.getSource("stops").setData(EMPTY);
+      map.getSource("origin").setData(EMPTY);
+    }
+    pending = null;
     return;
   }
-  if (!map) {
-    createMap();
-  } else {
-    mapEl.hidden = false;
-    // It was hidden, so it doesn't know its size any more
-    map.resize();
-  }
   if (map) draw(found);
+});
+
+// The map is there from the start, behind the sheet: the city until the
+// stops come
+createMap();
+
+// "Ver parada" in the list: the stop goes blue on the map too
+stopsEl.addEventListener("click", (event) => {
+  const li = event.target.closest("a.open-detail")?.closest("li[data-stop-id]");
+  if (li) select(li.dataset.stopId);
 });
 
 // Opening or closing a stop, from the list or the map (which clicks the
@@ -349,7 +338,6 @@ stopsEl.addEventListener("stop-toggle", (event) => {
   if (event.detail.open) select(stopId);
   // Closing another stop than the highlighted one changes nothing on the map
   else if (stopId === selectedStop) select(null);
-  if (!event.detail.open && event.target === pinned) unpin();
 });
 
 // Tapping a line under a stop: its buses on the map; tapping it again hides them.
@@ -365,5 +353,6 @@ stopsEl.addEventListener("click", (event) => {
   if (selectedStop !== li.dataset.stopId) select(li.dataset.stopId);
   const line = button.dataset.line;
   showLine(button.getAttribute("aria-pressed") === "true" ? null : line);
-  if (selectedLine) mapEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  // To see them coming: the sheet down to half, if it covered the map
+  if (selectedLine && Sheet.height() === "full") Sheet.show("half");
 });

@@ -39,7 +39,7 @@ def test_the_stops_own_address_is_the_stops_page_with_the_panel_open(client):
     assert '<aside id="detail" class="detail" aria-labelledby="detail-title">' in html
     assert "PLAZA ITALIA</h2>" in html
     # The stops page is under it
-    assert '<div id="stops-map" hidden></div>' in html
+    assert '<div id="stops-map"></div>' in html
 
 
 def test_the_stops_own_address_of_an_unknown_stop_is_404(client):
