@@ -317,8 +317,12 @@ def two_ways(**routes_by_stop):
     return LiveFeed(
         lines={"505": "505R3", "506": "505R3"},
         unknown_branch={},
-        # The same direction_id on both: the filter must not use it
-        vehicles={"505": [bus("coming")], "506": [bus("going")]},
+        # The same direction_id on both: the filter must not use it. Both on
+        # the 505R3's path (shape S3, along -34.581), or on_path hides them
+        vehicles={
+            "505": [bus("coming", lat=-34.581)],
+            "506": [bus("going", lat=-34.581)],
+        },
         routes_by_stop=routes_by_stop,
     )
 
@@ -362,5 +366,21 @@ def test_without_a_line_the_stop_shows_every_bus(client):
     app.dependency_overrides[get_live] = lambda: live
 
     response = client.get(f"/api/v1/stops/{PLAZA_ITALIA_STOP}/vehicles")
+
+    assert {f["id"] for f in response.json()["features"]} == {"coming", "going"}
+
+
+# Only the buses on the line's path: the others aren't on their way
+
+
+def test_a_bus_far_from_the_path_is_not_on_the_stops_map(client):
+    # 2 km south of the 505R3's path: at the depot, or on another route
+    live = two_ways()
+    live.vehicles["505"].append(bus("depot", lat=-34.6, lon=-58.42))
+    app.dependency_overrides[get_live] = lambda: live
+
+    response = client.get(
+        f"/api/v1/stops/{PLAZA_ITALIA_STOP}/vehicles", params={"line": "505R3"}
+    )
 
     assert {f["id"] for f in response.json()["features"]} == {"coming", "going"}

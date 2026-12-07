@@ -141,6 +141,53 @@ def route_directions(conn: Connection, route_id: str) -> list[Direction]:
     return directions
 
 
+# A bus farther than this from its line's path is not on its way: at the
+# depot, on a detour, or of another branch on other streets (its number's
+# when the feed doesn't say the branch). On the path, the GPS puts the bus
+# within 30 m (median 5 m, measured on 2026-12-07); 100 m is about a block
+ON_PATH_M = 100
+
+
+def on_path(
+    conn: Connection, features: list[dict], shape_ids: list[str], max_m: int = ON_PATH_M
+) -> list[dict]:
+    """The buses (GeoJSON points) within max_m of any of these paths. All
+    of them if none of the paths is in shapes.txt: no path, no guess."""
+    if not features:
+        return features
+    rows = conn.execute(
+        text("""
+            WITH paths AS (
+                SELECT ST_MakeLine(geom::geometry ORDER BY shape_pt_sequence)::geography
+                    AS path
+                FROM shapes
+                WHERE shape_id = ANY(:shape_ids)
+                GROUP BY shape_id
+            )
+            SELECT bus.i
+            FROM unnest(CAST(:lons AS float8[]), CAST(:lats AS float8[]))
+                WITH ORDINALITY AS bus(lon, lat, i)
+            WHERE NOT EXISTS (SELECT 1 FROM paths)
+                OR EXISTS (
+                    SELECT 1 FROM paths
+                    WHERE ST_DWithin(
+                        paths.path,
+                        ST_SetSRID(ST_MakePoint(bus.lon, bus.lat), 4326)::geography,
+                        :max_m
+                    )
+                )
+        """),
+        {
+            "shape_ids": shape_ids,
+            "lons": [f["geometry"]["coordinates"][0] for f in features],
+            "lats": [f["geometry"]["coordinates"][1] for f in features],
+            "max_m": max_m,
+        },
+    )
+    kept = {row.i for row in rows}
+    return [f for i, f in enumerate(features, start=1) if i in kept]
+
+
 def route_geojson(conn: Connection, route_id: str) -> dict:
     directions = route_directions(conn, route_id)
     route = get_route(conn, route_id) if directions else None

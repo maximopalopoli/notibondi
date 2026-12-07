@@ -300,6 +300,23 @@ def stop_exists(conn: Connection, stop_id: str) -> bool:
     ).scalar()
 
 
+def stop_line_shapes(conn: Connection, stop_id: str, line: str) -> list[str]:
+    """The paths (shape_ids) of a line in the direction(s) that stop here:
+    the ones stop_line_paths draws."""
+    rows = conn.execute(
+        text("""
+            SELECT DISTINCT t.shape_id
+            FROM route_stops rs
+            JOIN routes r ON r.route_id = rs.route_id
+            JOIN trips t ON t.trip_id = rs.trip_id
+            WHERE rs.stop_id = :stop_id AND r.route_short_name = :line
+                AND t.shape_id IS NOT NULL
+        """),
+        {"stop_id": stop_id, "line": line},
+    )
+    return [row.shape_id for row in rows]
+
+
 def stop_line_paths(conn: Connection, stop_id: str, line: str) -> dict:
     """The path of a line (branch) in the direction(s) that stop at stop_id,
     as GeoJSON LineStrings: the way its buses come. The GTFS path, not the

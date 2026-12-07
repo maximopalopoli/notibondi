@@ -44,6 +44,7 @@ from notibondi.routes import (
     get_route,
     headway_minutes,
     line_groups,
+    on_path,
     place_buses,
     recent_departures,
     route_directions,
@@ -70,6 +71,7 @@ from notibondi.stops import (
     search_stops,
     stop_exists,
     stop_line_paths,
+    stop_line_shapes,
     stop_lines,
 )
 from notibondi.tiles import TILES_DIR, TILES_PREFIX, OptionalStaticFiles, TilesUrl
@@ -711,7 +713,8 @@ def stop_vehicles_api(
 ):
     """The live buses of one line that stops here (the one tapped on the
     stops page), or of every line without ?line. With ?line, only the ones
-    going the way this stop is: coming to it, or already past it."""
+    going the way this stop is: coming to it, or already past it. Only
+    the ones on the line's path (on_path)."""
     lines = stop_lines(conn, stop_id)
     if lines is None:
         raise HTTPException(status_code=404, detail="Stop not found")
@@ -726,7 +729,8 @@ def stop_vehicles_api(
     # A bus of an unknown branch comes once per branch of its number
     features = {}
     for name in lines:
-        for feature in vehicles_geojson(live, name, at, route_ids)["features"]:
+        buses = vehicles_geojson(live, name, at, route_ids)["features"]
+        for feature in on_path(conn, buses, stop_line_shapes(conn, stop_id, name)):
             features.setdefault(feature["id"], feature)
     return JSONResponse(
         content={"type": "FeatureCollection", "features": list(features.values())},
@@ -771,7 +775,15 @@ def route_vehicles_api(route_id: str, conn: Conn, live: Live):
     if route is None:
         raise HTTPException(status_code=404, detail="Route not found")
     return JSONResponse(
-        content=vehicles_geojson(live, route.route_short_name, time.time()),
+        content={
+            "type": "FeatureCollection",
+            # Only the ones on one of its paths (on_path)
+            "features": on_path(
+                conn,
+                vehicles_geojson(live, route.route_short_name, time.time())["features"],
+                [d.shape_id for d in route_directions(conn, route_id)],
+            ),
+        },
         media_type="application/geo+json",
     )
 
@@ -829,7 +841,11 @@ def direction_panel(
             lat=f["geometry"]["coordinates"][1],
             branch_known=f["properties"]["branch_known"],
         )
-        for f in vehicles_geojson(live, name, time.time())["features"]
+        for f in on_path(
+            conn,
+            vehicles_geojson(live, name, time.time())["features"],
+            [direction.shape_id],
+        )
         if f["properties"]["direction_id"] == direction.direction_id
     ]
     departures = recent_departures(conn, route.route_id, direction.direction_id, at)

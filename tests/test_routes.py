@@ -8,6 +8,7 @@ from notibondi.realtime import Vehicle
 from notibondi.routes import (
     Route,
     get_route,
+    on_path,
     route_directions,
     route_geojson,
     search_routes,
@@ -274,6 +275,43 @@ def test_route_vehicles_endpoint_is_empty_for_a_line_without_live_data(live_152a
 
     assert response.status_code == 200
     assert response.json() == {"type": "FeatureCollection", "features": []}
+
+
+def test_route_vehicles_endpoint_skips_a_bus_far_from_the_path(live_152a):
+    # 152A's paths run along -58.421; this one is 2 km east of them
+    live = app.dependency_overrides[get_live]()
+    live.vehicles["311"].append(
+        Vehicle(
+            "far",
+            lat=-34.58,
+            lon=-58.4,
+            timestamp=int(time.time()),
+            label="2",
+            direction_id=0,
+        )
+    )
+
+    features = live_152a.get("/api/v1/routes/1001/vehicles").json()["features"]
+
+    assert sorted(f["id"] for f in features) == ["a", "b", "c"]
+
+
+def test_on_path_keeps_the_buses_within_100_m(conn):
+    def at(lat, lon):
+        return {"geometry": {"coordinates": [lon, lat]}}
+
+    near = at(-34.585, -58.4215)  # S1 goes by -58.421 here: ~50 m
+    far = at(-34.585, -58.418)  # ~270 m
+
+    assert on_path(conn, [near, far], ["S1"]) == [near]
+
+
+def test_on_path_keeps_every_bus_of_a_line_without_a_path(conn):
+    # No path to measure from (a shape missing from shapes.txt): no guess
+    bus = {"geometry": {"coordinates": [-58.3, -34.7]}}
+
+    assert on_path(conn, [bus], ["missing"]) == [bus]
+    assert on_path(conn, [], ["S1"]) == []
 
 
 def test_route_vehicles_endpoint_returns_404_for_unknown_route(client):
