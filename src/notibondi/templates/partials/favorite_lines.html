@@ -5,7 +5,7 @@
   {% for f in favorites %}
   <li>
     <p class="favorite-line">
-      <span><strong>{{ f.line }}</strong> {{ f.headsign }}</span>
+      <span><strong class="{{ chip_class(f.line) }}">{{ f.line }}</strong> {{ f.headsign }}</span>
       {# favorites.js marks it, like a stop's star #}
       <button type="button" class="fav" aria-pressed="false"
               aria-label="Línea favorita: {{ f.line }} {{ f.headsign }}"

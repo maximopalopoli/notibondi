@@ -2,6 +2,7 @@
 
 from sqlalchemy import text
 
+from notibondi.line_colors import chip_class
 from notibondi.routes import line_groups
 
 # The mini GTFS has 15A, 152A, 152B and 505R3
@@ -90,7 +91,10 @@ def test_each_branch_says_its_route_id_for_the_map(client):
     html = client.get("/partials/routes/search", params={"q": "152"}).text
 
     # The href stays: a middle click still opens the line's own page
-    assert '<a data-route-id="1001" href="/routes/1001">152A</a>' in html
+    assert (
+        f'<a class="{chip_class("152A")}" data-route-id="1001" href="/routes/1001">152A</a>'
+        in html
+    )
 
 
 def test_the_lines_page_can_draw_a_branch(client):

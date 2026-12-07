@@ -1,5 +1,6 @@
 import pytest
 
+from notibondi.line_colors import chip_class
 from notibondi.stops import MAX_SEARCH_LIMIT, search_stops
 
 # Stop names of the mini GTFS that contain "AVENIDA", in alphabetical order
@@ -145,8 +146,8 @@ def test_search_partial_lists_stops_with_lines_and_no_distance(client):
     html = client.get("/partials/stops/search", params={"q": "plaza italia"}).text
 
     assert "PLAZA ITALIA" in html
-    assert "<li>152A</li>" in html
-    assert "<li>505R3</li>" in html
+    assert f'<li class="{chip_class("152A")}">152A</li>' in html
+    assert f'<li class="{chip_class("505R3")}">505R3</li>' in html
     # A search has no reference point, so there is no distance to show
     assert 'class="distance"' not in html
 

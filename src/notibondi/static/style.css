@@ -15,9 +15,18 @@
   --highlight-text: #7a3410;
   --live: #0a7a43;           /* "en vivo", white on it 5.4:1 */
   --danger: #b00020;
-  --bus: #facc15;            /* the buses on the map (stops_map.js) */
   --star: #e6a700;
   --star-off: #64748b;
+  /* The line colors: the same as PALETTE in line_colors.py (a test checks
+     it). White on each one >= 4.5:1 */
+  --line-0: #c2410c;
+  --line-1: #a16207;
+  --line-2: #0f766e;
+  --line-3: #0369a1;
+  --line-4: #4338ca;
+  --line-5: #7e22ce;
+  --line-6: #be185d;
+  --line-7: #57534e;
   --radius-s: 12px;
   --radius-m: 18px;
   --radius-l: 28px;
@@ -180,46 +189,65 @@ a:hover {
 .lines {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.5rem;
   list-style: none;
-  padding: 0;
+  padding: 0.25rem 0 0;
   margin: -0.4rem 0 0.75rem;
 }
 
-/* Plain text (name search) or a button (stops page, with the map) */
-.lines > li:not(:has(button)),
-.lines button {
-  background: var(--muted-bg);
-  border-radius: 0.25rem;
-  padding: 0.1rem 0.4rem;
-  font-size: 0.9rem;
+/* A line's chip: its number in white on its color (line_colors.py picks the
+   class). The same in every list; 40 px tall, so as a button it's tappable */
+.line-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: none;
+  border-radius: var(--radius-s);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  vertical-align: middle;
+  color: var(--surface);
+  background: var(--chip);
 }
 
-.lines button {
-  font: inherit;
-  font-size: 0.9rem;
-  color: inherit;
-  border: 2px solid transparent;
-  padding: 0.15rem 0.55rem;
+/* a:hover would turn the number blue */
+.line-chip:hover {
+  color: var(--surface);
+}
+
+.line-c0 { --chip: var(--line-0); }
+.line-c1 { --chip: var(--line-1); }
+.line-c2 { --chip: var(--line-2); }
+.line-c3 { --chip: var(--line-3); }
+.line-c4 { --chip: var(--line-4); }
+.line-c5 { --chip: var(--line-5); }
+.line-c6 { --chip: var(--line-6); }
+.line-c7 { --chip: var(--line-7); }
+
+button.line-chip {
   cursor: pointer;
 }
 
-/* Its buses are on the map: the same yellow as the buses */
-.lines button[aria-pressed="true"] {
-  background: var(--bus);
-  border-color: var(--navy);
-  font-weight: bold;
+/* The chosen one: its buses are on the map (stops page), the arrivals are
+   only its own (a stop opened from a line), or it's the branch on the
+   lines map. A ring, not another color: the color is the line's */
+.lines button[aria-pressed="true"],
+.lines li.current,
+.branches a.line-chip[aria-current] {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--navy);
 }
 
-/* A stop's panel opened from a line's map: the arrivals are this line's */
-.lines li.current {
-  background: var(--bus);
-  font-weight: bold;
-}
-
-.lines button:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
+.line-chip:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
 }
 
 .error {

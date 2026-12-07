@@ -3,6 +3,8 @@ import json
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
+from notibondi.line_colors import line_color
+
 MAX_RADIUS_M = 1500
 MAX_SEARCH_LIMIT = 100
 
@@ -331,6 +333,8 @@ def stop_line_paths(conn: Connection, stop_id: str, line: str) -> dict:
                 "properties": {
                     "direction_id": row.direction_id,
                     "trip_headsign": row.trip_headsign,
+                    # Same as the line's chip (line_colors.py)
+                    "color": line_color(line),
                 },
             }
             for row in rows

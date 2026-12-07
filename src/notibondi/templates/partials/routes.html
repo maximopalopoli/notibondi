@@ -3,7 +3,7 @@
    following the link (a middle click still opens its page) #}
 <ul class="branches">
   {% for route in routes %}
-  <li><a data-route-id="{{ route.route_id }}" href="/routes/{{ route.route_id }}">{{ route.route_short_name }}</a> · {{ route.route_desc }}
+  <li><a class="{{ chip_class(route.route_short_name) }}" data-route-id="{{ route.route_id }}" href="/routes/{{ route.route_id }}">{{ route.route_short_name }}</a> · {{ route.route_desc }}
     {# A favorite line goes one way: one star per direction (favorites.js) #}
     {% for direction_id, headsign in headsigns.get(route.route_id, []) %}
     <button type="button" class="fav" aria-pressed="false"

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from notibondi import main
+from notibondi.line_colors import chip_class
 from notibondi.main import app
 from notibondi.stops import (
     MAX_FAVORITE_LINES,
@@ -20,6 +21,11 @@ EVA_PERON = "691100952"  # ~300 m east
 YRIGOYEN = "204229"  # ~2 km south
 # Standing on Plaza Italia
 HERE = {"lat": -34.581, "lon": -58.421}
+
+
+def chip(line: str) -> str:
+    """A line as the templates show it: its number in a colored chip."""
+    return f'<strong class="{chip_class(line)}">{line}</strong>'
 
 
 def ids_of(stops):
@@ -170,7 +176,7 @@ def test_the_lines_partial_shows_the_nearest_line_only_with_its_arrivals(client)
         params={"lines": ["505R3:0", "152A:1"], **AT_SARMIENTO},
     ).text
 
-    assert "<strong>152A</strong> a La Boca" in html
+    assert chip("152A") + " a La Boca" in html
     assert "505R3" not in html
     # Its stop opens with only that line's arrivals
     assert f"/partials/stops/{SARMIENTO}/arrivals?distance_m=0&amp;line=152A" in html
@@ -193,7 +199,7 @@ def test_the_lines_partial_with_all_shows_every_line(client):
 def test_without_a_position_the_line_says_why_it_has_no_stop(client):
     html = client.get("/partials/lines/favorite", params={"lines": ["152A:1"]}).text
 
-    assert "<strong>152A</strong> a La Boca" in html
+    assert chip("152A") + " a La Boca" in html
     assert "no podemos buscar la parada más cerca" in html
     assert 'class="stop"' not in html
 

@@ -7,6 +7,7 @@ import pytest
 
 from notibondi import main
 from notibondi.geocode import Place
+from notibondi.line_colors import chip_class
 from notibondi.main import app, get_geocoder, get_live
 from notibondi.realtime import Vehicle
 from notibondi.stops import find_nearby_stops, stop_lines
@@ -191,19 +192,21 @@ def test_the_lines_of_a_nearby_stop_are_buttons(client):
     html = client.get("/partials/stops/nearby", params=PLAZA_ITALIA).text
 
     assert (
-        '<button type="button" class="line" aria-pressed="false" data-line="152A"'
-        in html
+        f'<button type="button" class="line {chip_class("152A")}" aria-pressed="false"'
+        ' data-line="152A"' in html
     )
     # Not inside the stop's button: a button can't hold other buttons
     stop_button = html[html.index('class="stop"') : html.index("</button>")]
-    assert 'class="line"' not in stop_button
+    assert 'class="line ' not in stop_button
 
 
 def test_the_lines_found_by_name_are_plain_text(client):
     # The name search has no map to draw the buses on
     html = client.get("/partials/stops/search", params={"q": "plaza"}).text
 
-    assert 'class="line"' not in html
+    assert 'class="line ' not in html
+    # Still chips, with the line's color
+    assert f'<li class="{chip_class("152A")}">152A</li>' in html
 
 
 def test_opening_a_stop_shows_no_buses_until_a_line_is_tapped():

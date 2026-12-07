@@ -7,7 +7,8 @@ const stopsEl = document.getElementById("stops");
 
 const ME = "#1a56c4";
 const BUS = "#facc15";
-// The path of the tapped line: dark, so it doesn't look like you (blue)
+// The path of the tapped line comes in its own color (properties.color, the
+// same as its chip); this dark one only if a path came without it
 const PATH = "#374151";
 const VEHICLES_EVERY_MS = 30_000;
 
@@ -250,7 +251,12 @@ async function loadPath() {
     );
     if (!response.ok) throw new Error(`status ${response.status}`);
     const data = await response.json();
-    if (stopId === selectedStop && line === selectedLine) map.getSource("path").setData(data);
+    if (stopId === selectedStop && line === selectedLine) {
+      const color = data.features[0]?.properties.color ?? PATH;
+      map.setPaintProperty("path", "line-color", color);
+      map.updateImage("path-arrow", RouteLayers.arrowImage(color));
+      map.getSource("path").setData(data);
+    }
   } catch (error) {
     // The buses still show without it
     console.error("could not load the path", error);

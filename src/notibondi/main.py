@@ -22,6 +22,7 @@ from notibondi.config import get_settings
 from notibondi.db import Conn, DbEngine, database_ok, db_error_reason, get_engine
 from notibondi.fixtures import load_fixtures
 from notibondi.geocode import GeocodeBusy, GeocodeError, Geocoder
+from notibondi.line_colors import chip_class
 from notibondi.realtime import (
     line_number,
     load_directions_by_stop,
@@ -196,6 +197,8 @@ templates.env.globals["tiles_url"] = TilesUrl(TILES_DIR)
 templates.env.globals["MAX_RADIUS_M"] = MAX_RADIUS_M
 templates.env.globals["MAX_FAVORITE_STOPS"] = MAX_FAVORITE_STOPS
 templates.env.globals["MAX_FAVORITE_LINES"] = MAX_FAVORITE_LINES
+# A line's chip: the same color for its number everywhere (line_colors.py)
+templates.env.globals["chip_class"] = chip_class
 
 
 # async, like get_geocoder: a sync dependency runs in a thread, and /health

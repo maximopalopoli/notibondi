@@ -27,10 +27,10 @@
     <ul class="lines">
       {% for line in stop.lines %}
       {% if lines_show_buses %}
-      <li><button type="button" class="line" aria-pressed="false" data-line="{{ line }}"
+      <li><button type="button" class="line {{ chip_class(line) }}" aria-pressed="false" data-line="{{ line }}"
                   aria-label="Ver los colectivos de la línea {{ line }} en el mapa">{{ line }}</button></li>
       {% else %}
-      <li>{{ line }}</li>
+      <li class="{{ chip_class(line) }}">{{ line }}</li>
       {% endif %}
       {% endfor %}
     </ul>

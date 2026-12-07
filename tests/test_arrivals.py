@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from notibondi import main
+from notibondi.line_colors import chip_class
 from notibondi.main import app, current_time, get_live
 from notibondi.realtime import LiveArrival
 from notibondi.schedules import (
@@ -19,6 +20,11 @@ from notibondi.worker import MAX_FEED_AGE_SECONDS, LiveFeed
 
 PLAZA_ITALIA = "6490106165"
 NO_LINES_STOP = "999001"
+
+
+def chip(line: str) -> str:
+    """A line as the templates show it: its number in a colored chip."""
+    return f'<strong class="{chip_class(line)}">{line}</strong>'
 
 
 def at(day: int, hour: int, minute: int = 0, second: int = 0) -> datetime:
@@ -256,7 +262,7 @@ def test_arrivals_partial_returns_an_html_fragment(client_at):
 def test_arrivals_partial_shows_line_headsign_and_minutes(client_at):
     html = client_at(at(TUESDAY, 8)).get(ARRIVALS_PARTIAL).text
 
-    assert "<strong>152A</strong> a Olivos" in html
+    assert chip("152A") + " a Olivos" in html
     assert "5 min" in html
     assert "programado" in html
     assert "en vivo" not in html
@@ -265,7 +271,7 @@ def test_arrivals_partial_shows_line_headsign_and_minutes(client_at):
 def test_arrivals_partial_uses_the_injected_time(client_at):
     html = client_at(at(TUESDAY, 23, 30)).get(ARRIVALS_PARTIAL).text
 
-    assert "<strong>505R3</strong> a Merlo" in html
+    assert chip("505R3") + " a Merlo" in html
     assert "70 min" in html
 
 
@@ -378,7 +384,7 @@ def test_arrivals_partial_greys_out_a_bus_you_cant_reach(client_at):
     assert "No llegás" in html
     assert 'class="unreachable"' in html
     # Still listed, so the list doesn't jump every 30 s
-    assert "<strong>152A</strong>" in html
+    assert chip("152A") in html
     assert "puede variar" not in html
 
 
@@ -511,7 +517,7 @@ def test_arrivals_partial_shows_live_arrivals(client_live):
     )
 
     assert response.status_code == 200
-    assert "<strong>60</strong>" in response.text
+    assert chip("60") in response.text
 
 
 def tags(html: str) -> list[str]:
@@ -576,8 +582,8 @@ def test_the_arrivals_partial_of_one_line_skips_the_others(client_at):
         f"/partials/stops/{PLAZA_ITALIA}/arrivals", params={"line": "505R3"}
     ).text
 
-    assert "<strong>505R3</strong>" in html
-    assert "<strong>152A</strong>" not in html
+    assert chip("505R3") in html
+    assert chip("152A") not in html
     # Its refresh asks for the same line
     assert f'hx-get="/partials/stops/{PLAZA_ITALIA}/arrivals?line=505R3"' in html
 
@@ -681,11 +687,9 @@ def test_a_bus_of_unknown_branch_says_so(client_live):
         .text
     )
 
-    assert (
-        '<strong>152</strong> <span class="unsure">ramal sin confirmar</span>' in html
-    )
+    assert chip("152") + ' <span class="unsure">ramal sin confirmar</span>' in html
     # And the 152A keeps its schedule
-    assert "<strong>152A</strong> a Olivos" in html
+    assert chip("152A") + " a Olivos" in html
 
 
 def test_a_bus_of_unknown_branch_shows_with_a_branch_of_its_number(client_live):

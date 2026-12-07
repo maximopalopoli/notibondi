@@ -1,0 +1,99 @@
+"""The color of each line: the same in every list and on the map."""
+
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from notibondi import main
+from notibondi.line_colors import PALETTE, chip_class, line_color, line_color_index
+from notibondi.realtime import Vehicle
+from notibondi.stops import stop_line_paths
+from notibondi.worker import LiveFeed, vehicles_geojson
+
+PLAZA_ITALIA = "6490106165"
+STYLE = Path(main.__file__).parent / "static" / "style.css"
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio between two #rrggbb colors."""
+
+    def luminance(color: str) -> float:
+        channels = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (
+            c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+            for c in channels
+        )
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("name", ["152A", "60", "505R3", "1 B", "Expreso"])
+def test_the_color_is_always_in_the_palette(name):
+    assert line_color(name) in PALETTE
+    assert chip_class(name) == f"line-chip line-c{line_color_index(name)}"
+
+
+def test_the_branches_of_a_number_share_its_color():
+    assert line_color("152A") == line_color("152B") == line_color("152")
+    assert line_color("1 B") == line_color("1")
+
+
+def test_the_color_is_the_same_in_another_process():
+    # hash() would pass in one process and change after a restart (PYTHONHASHSEED)
+    code = "from notibondi.line_colors import line_color_index as i; print(i('152A'))"
+    other = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "PYTHONHASHSEED": "123"},
+    )
+    assert int(other.stdout) == line_color_index("152A")
+
+
+def test_the_lines_spread_over_the_palette():
+    # Not all in two colors: 100 numbers use every color of the palette
+    assert {line_color_index(str(n)) for n in range(1, 101)} == set(range(len(PALETTE)))
+
+
+@pytest.mark.parametrize("color", PALETTE)
+def test_white_text_is_readable_on_every_color(color):
+    assert contrast("#ffffff", color) >= 4.5
+
+
+def test_the_css_has_the_same_palette():
+    css = STYLE.read_text()
+    found = dict(re.findall(r"--line-(\d+):\s*(#[0-9a-f]{6});", css))
+    assert [found[str(i)] for i in range(len(PALETTE))] == list(PALETTE)
+    for i in range(len(PALETTE)):
+        assert f".line-c{i} {{ --chip: var(--line-{i}); }}" in css
+
+
+def test_the_path_of_a_line_comes_with_its_color(conn):
+    paths = stop_line_paths(conn, PLAZA_ITALIA, "152A")
+
+    assert paths["features"]
+    assert {f["properties"]["color"] for f in paths["features"]} == {line_color("152A")}
+
+
+def test_the_buses_come_with_the_color_of_their_line():
+    bus = Vehicle(
+        "1",
+        lat=-34.58,
+        lon=-58.42,
+        timestamp=int(time.time()),
+        label="1",
+        direction_id=0,
+    )
+    live = LiveFeed(lines={"311": "152A"}, unknown_branch={}, vehicles={"311": [bus]})
+
+    (feature,) = vehicles_geojson(live, "152A", time.time())["features"]
+
+    assert feature["properties"]["color"] == line_color("152A")

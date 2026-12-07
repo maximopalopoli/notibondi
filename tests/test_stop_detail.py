@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from notibondi import main
+from notibondi.line_colors import chip_class
 
 PLAZA_ITALIA = "6490106165"  # 152A and 505R3
 HERE = {"lat": -34.581, "lon": -58.421}
@@ -13,7 +14,7 @@ def test_the_panel_has_the_stop_its_star_and_its_arrivals(client):
 
     assert '<h2 id="detail-title" tabindex="-1">PLAZA ITALIA</h2>' in html
     assert f'data-stop-id="{PLAZA_ITALIA}">☆</button>' in html
-    assert "<li>152A</li>" in html
+    assert f'<li class="{chip_class("152A")}">152A</li>' in html
     assert f'hx-get="/partials/stops/{PLAZA_ITALIA}/arrivals"' in html
     assert 'class="detail-close"' in html
 
@@ -95,8 +96,8 @@ def test_the_panel_of_one_line_shows_only_its_arrivals(client):
 
     assert f'hx-get="/partials/stops/{PLAZA_ITALIA}/arrivals?line=152A"' in html
     # Its chip says which line the list is of; the others stay plain
-    assert '<li class="current">152A</li>' in html
-    assert "<li>505R3</li>" in html
+    assert f'<li class="{chip_class("152A")} current">152A</li>' in html
+    assert f'<li class="{chip_class("505R3")}">505R3</li>' in html
 
 
 def test_the_stops_address_keeps_the_line(client):
