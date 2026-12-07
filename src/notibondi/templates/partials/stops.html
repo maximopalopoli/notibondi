@@ -25,14 +25,18 @@
        that line: no other lines, and the star is the line's, not the stop's #}
     {% if not only_line %}
     <ul class="lines">
-      {% for line in stop.lines %}
       {% if lines_show_buses %}
+      {% for line in stop.lines %}
       <li><button type="button" class="line {{ chip_class(line) }}" aria-pressed="false" data-line="{{ line }}"
                   aria-label="Ver los colectivos de la línea {{ line }} en el mapa">{{ line }}</button></li>
-      {% else %}
-      <li class="{{ chip_class(line) }}">{{ line }}</li>
-      {% endif %}
       {% endfor %}
+      {% else %}
+      {# Only to read: one chip per number, as in a stop's panel (the 96
+         has 17 branches on Rivadavia; the arrivals say which one) #}
+      {% for name, _ in number_chips(stop.lines) %}
+      <li class="{{ chip_class(name) }}">{{ name }}</li>
+      {% endfor %}
+      {% endif %}
     </ul>
     {# favorites.js marks it from what the browser keeps #}
     <button type="button" class="fav" aria-pressed="false" aria-label="Favorita"

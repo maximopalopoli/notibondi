@@ -3,6 +3,7 @@ import contextlib
 import logging
 import re
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -638,6 +639,59 @@ def stop_arrivals_partial(
         request,
         "partials/arrivals.html",
         {"stop_id": stop_id, "distance_m": distance_m, "line": line, "rows": rows},
+    )
+
+
+# The home page (home.js)
+
+
+@dataclass
+class Shortcut:
+    """A favorite stop on the home page: a card with its next bus."""
+
+    stop: FavoriteStop
+    next: Arrival | None
+
+
+@app.get(
+    "/partials/home/shortcuts", response_class=HTMLResponse, include_in_schema=False
+)
+def shortcuts_partial(
+    request: Request,
+    conn: Conn,
+    live: Live,
+    at: Now,
+    ids: Annotated[list[str], Query()],
+):
+    """The favorite stops as cards ("Casa", "Laburo"), in the user's order,
+    each with its next bus. The names stay in the browser: home.js puts
+    them in, here each card has the stop's name."""
+    if len(ids) > MAX_FAVORITE_STOPS or any(len(i) > 50 for i in ids):
+        raise HTTPException(status_code=422, detail="Too many or too long ids")
+    shortcuts = []
+    for stop in favorite_stops(conn, ids, by_distance=False):
+        arrivals = arrivals_for(conn, live, stop.stop_id, at)
+        first = min(arrivals, key=lambda a: a.minutes, default=None)
+        shortcuts.append(Shortcut(stop, first))
+    return templates.TemplateResponse(
+        request, "partials/shortcuts.html", {"shortcuts": shortcuts}
+    )
+
+
+@app.get(
+    "/partials/stops/closest", response_class=HTMLResponse, include_in_schema=False
+)
+def closest_stop_partial(request: Request, conn: Conn, lat: Lat, lon: Lon):
+    """The stop nearest to the user, for "Cerca tuyo" on the home page;
+    home.js opens its arrivals."""
+    stops = find_nearby_stops(conn, lat, lon, PAGE_RADIUS_M)[:1]
+    return templates.TemplateResponse(
+        request,
+        "partials/stops.html",
+        {
+            "stops": stops,
+            "empty_message": f"No hay paradas a menos de {PAGE_RADIUS_M} m.",
+        },
     )
 
 

@@ -1,6 +1,8 @@
 """Favorite stops: the browser keeps the ids, the server finds the nearest."""
 
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -131,12 +133,104 @@ def test_every_page_loads_the_favorites_script(client):
         assert "/static/favorites.js" in client.get(url).text
 
 
-def test_the_home_page_shows_the_favorite(client):
+def test_the_home_page_has_its_sections(client):
     html = client.get("/").text
 
-    assert '<div id="favorite">' in html
+    assert '<p class="greeting" id="greeting">¡Hola!</p>' in html
+    assert '<a class="where" href="/stops">' in html
+    assert '<div id="shortcuts">' in html
+    assert '<div id="closest">' in html
+    assert '<div id="favorite-line" data-hide-empty>' in html
     # home.js uses Favorites: deferred scripts run in order
     assert html.index("/static/favorites.js") < html.index("/static/home.js")
+
+
+# The home page's cards: your favorite stops with their next bus
+
+
+def test_the_shortcuts_are_in_your_order_with_their_next_bus(client):
+    html = client.get(
+        "/partials/home/shortcuts", params={"ids": [SARMIENTO, PLAZA_ITALIA]}
+    ).text
+
+    assert html.index(f'data-stop-id="{SARMIENTO}"') < html.index(
+        f'data-stop-id="{PLAZA_ITALIA}"'
+    )
+    assert '<strong class="shortcut-name">PLAZA ITALIA</strong>' in html
+    # The stop's name under the user's, once home.js puts that in
+    assert '<span class="shortcut-stop" hidden>PLAZA ITALIA</span>' in html
+    assert f'href="/stops/{PLAZA_ITALIA}"' in html
+    assert 'aria-label="Ponerle nombre a PLAZA ITALIA">✎</button>' in html
+    assert html.count('class="shortcut-next"') == 2
+    assert '<li class="shortcut add"><a href="/stops">+ Agregar</a></li>' in html
+
+
+def test_a_shortcut_says_its_next_bus(client):
+    # A Tuesday at 8: the fixture's schedule has buses then
+    main.app.dependency_overrides[main.current_time] = lambda: datetime(
+        2026, 11, 10, 8, 0, tzinfo=ZoneInfo("America/Argentina/Buenos_Aires")
+    )
+    html = client.get("/partials/home/shortcuts", params={"ids": [PLAZA_ITALIA]}).text
+    next_bus = html[html.index('class="shortcut-next"') :]
+
+    assert "line-chip" in next_bus
+    assert "programado" in next_bus or "en vivo" in next_bus
+
+
+def test_shortcuts_that_no_longer_exist_say_so(client):
+    html = client.get("/partials/home/shortcuts", params={"ids": ["gone"]}).text
+
+    assert "Tus paradas favoritas ya no existen." in html
+    assert "+ Agregar" in html
+
+
+def test_shortcuts_refuse_too_many_ids(client):
+    ids = [str(i) for i in range(MAX_FAVORITE_STOPS + 1)]
+
+    assert (
+        client.get("/partials/home/shortcuts", params={"ids": ids}).status_code == 422
+    )
+
+
+# "Cerca tuyo": the nearest stop
+
+
+def test_cerca_tuyo_is_the_nearest_stop_only(client):
+    html = client.get("/partials/stops/closest", params=HERE).text
+
+    assert html.count('class="stop"') == 1
+    assert f'<li data-stop-id="{PLAZA_ITALIA}"' in html
+    # With its distance, so its arrivals say when to leave
+    assert "distance_m=" in html
+
+
+def test_cerca_tuyo_far_from_any_stop(client):
+    html = client.get(
+        "/partials/stops/closest", params={"lat": -34.0, "lon": -59.5}
+    ).text
+
+    assert "No hay paradas a menos de 400 m." in html
+
+
+# The names of your places stay in the browser
+
+
+JS = (Path(main.__file__).parent / "static").joinpath
+
+
+def test_favorites_js_keeps_the_names_of_the_stops():
+    js = JS("favorites.js").read_text()
+
+    assert '"notibondi.favoriteNames"' in js
+    # Taking out the star takes out the name
+    assert 'if (!adding && key === STOPS) setName(value, "");' in js
+
+
+def test_home_js_writes_the_name_as_text_not_html():
+    js = JS("home.js").read_text()
+
+    assert '.querySelector(".shortcut-name").textContent = name' in js
+    assert "innerHTML = name" not in js
 
 
 # Favorite lines: a line and a direction, with its stop nearest to you
@@ -263,8 +357,8 @@ def test_the_favorites_script_adds_new_ones_first_and_moves_them():
 def test_the_home_page_shows_a_favorite_line_and_links_to_all(client):
     html = client.get("/").text
 
-    assert "<h2>Tu línea favorita</h2>" in html
-    assert '<div id="favorite-line">' in html
+    assert '<h2 id="line-title">Tu línea favorita</h2>' in html
+    assert '<div id="favorite-line" data-hide-empty>' in html
     assert '<a href="/favorites">Ver todas tus favoritas</a>' in html
 
 

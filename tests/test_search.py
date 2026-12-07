@@ -146,8 +146,10 @@ def test_search_partial_lists_stops_with_lines_and_no_distance(client):
     html = client.get("/partials/stops/search", params={"q": "plaza italia"}).text
 
     assert "PLAZA ITALIA" in html
-    assert f'<li class="{chip_class("152A")}">152A</li>' in html
-    assert f'<li class="{chip_class("505R3")}">505R3</li>' in html
+    # One chip per number: the branches are in the arrivals
+    assert f'<li class="{chip_class("152")}">152</li>' in html
+    assert f'<li class="{chip_class("505")}">505</li>' in html
+    assert ">152A</li>" not in html
     # A search has no reference point, so there is no distance to show
     assert 'class="distance"' not in html
 

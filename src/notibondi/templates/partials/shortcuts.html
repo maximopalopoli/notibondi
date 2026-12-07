@@ -1,0 +1,30 @@
+{# The favorite stops as cards on the home page (main.shortcuts_partial).
+   The name the user gave a stop stays in the browser: home.js puts it in
+   .shortcut-name and shows the stop's own name under it #}
+<ul class="shortcuts">
+  {% for s in shortcuts %}
+  {% set stop = s.stop %}
+  <li class="shortcut" data-stop-id="{{ stop.stop_id }}">
+    {# The whole card opens the stop's panel (ui.js); a real link for a new tab #}
+    <a class="open-detail" href="/stops/{{ stop.stop_id }}"
+       data-detail="/partials/stops/{{ stop.stop_id }}/detail">
+      <strong class="shortcut-name">{{ stop.stop_name }}</strong>
+      <span class="shortcut-stop" hidden>{{ stop.stop_name }}</span>
+      {% if s.next %}{% set a = s.next %}
+      <span class="shortcut-next">
+        <span class="{{ chip_class(a.line) }}">{{ a.line }}</span>
+        <span>{% if a.minutes == 0 %}llegando{% else %}en {{ a.minutes }} min{% endif %}
+          <span class="shortcut-source">{% if a.source == "realtime" %}en vivo{% else %}programado{% endif %}</span></span>
+      </span>
+      {% else %}
+      <span class="shortcut-next">Sin colectivos en 90 min</span>
+      {% endif %}
+    </a>
+    <button type="button" class="rename" aria-expanded="false"
+            aria-label="Ponerle nombre a {{ stop.stop_name }}">✎</button>
+  </li>
+  {% else %}
+  <li class="note">Tus paradas favoritas ya no existen.</li>
+  {% endfor %}
+  <li class="shortcut add"><a href="/stops">+ Agregar</a></li>
+</ul>

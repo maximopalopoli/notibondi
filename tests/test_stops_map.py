@@ -205,8 +205,8 @@ def test_the_lines_found_by_name_are_plain_text(client):
     html = client.get("/partials/stops/search", params={"q": "plaza"}).text
 
     assert 'class="line ' not in html
-    # Still chips, with the line's color
-    assert f'<li class="{chip_class("152A")}">152A</li>' in html
+    # Still chips, with the line's color, one per number
+    assert f'<li class="{chip_class("152")}">152</li>' in html
 
 
 def test_opening_a_stop_shows_no_buses_until_a_line_is_tapped():

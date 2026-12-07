@@ -6,10 +6,14 @@
 // A stop is its id; a line is its name and direction_id: "108A:1".
 // There's a limit of each (base.html says how many): the star refuses one
 // more and says why.
+// A favorite stop can have a name ("Casa"), for its card on the home page.
 
 const Favorites = (() => {
   const STOPS = "notibondi.favorites";
   const LINES = "notibondi.favoriteLines";
+  // { stopId: "Casa" }: only the stops that have one
+  const NAMES = "notibondi.favoriteNames";
+  const MAX_NAME = 30;
 
   // Without the meta (it's in base.html), no limit here: the server has its own
   const limits = document.querySelector('meta[name="max-favorites"]')?.dataset ?? {};
@@ -54,7 +58,33 @@ const Favorites = (() => {
     const adding = values.length === read(key).length;
     if (adding && values.length >= MAX[key]) return null;
     save(key, adding ? [value, ...values] : values);
+    // A stop that isn't a favorite anymore loses its name too
+    if (!adding && key === STOPS) setName(value, "");
     return adding;
+  }
+
+  // Like stored(): anything odd in it means no names
+  function names() {
+    try {
+      const value = JSON.parse(localStorage.getItem(NAMES));
+      if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+      return Object.fromEntries(
+        Object.entries(value).filter(([, name]) => typeof name === "string" && name),
+      );
+    } catch {
+      return {};
+    }
+  }
+
+  // An empty name takes it out: the card shows the stop's own name again
+  function setName(stopId, name) {
+    const all = names();
+    const clean = name.trim().slice(0, MAX_NAME);
+    if (clean) all[stopId] = clean;
+    else delete all[stopId];
+    try {
+      localStorage.setItem(NAMES, JSON.stringify(all));
+    } catch {}
   }
 
   let hideStatus;
@@ -131,5 +161,11 @@ const Favorites = (() => {
   document.body.addEventListener("htmx:afterSwap", (event) => markAll(event.detail.target));
   markAll();
 
-  return { list: () => read(STOPS), lines: () => read(LINES) };
+  return {
+    list: () => read(STOPS),
+    lines: () => read(LINES),
+    name: (stopId) => names()[stopId] ?? null,
+    setName,
+    MAX_NAME,
+  };
 })();

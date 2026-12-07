@@ -7,10 +7,30 @@
 {% endblock %}
 
 {% block content %}
-{# home.js puts the nearest favorite stop and line here #}
-<h2>Tu parada favorita</h2>
-<div id="favorite"><p>Buscando tu parada favorita…</p></div>
-<h2>Tu línea favorita</h2>
-<div id="favorite-line"><p>Buscando tu línea favorita…</p></div>
+{# home.js says good morning, afternoon or night by the browser's clock:
+   the server doesn't know the user's hour #}
+<section class="hero">
+  <p class="greeting" id="greeting">¡Hola!</p>
+  {# Until the trip planner exists, it goes to the stops near you #}
+  <a class="where" href="/stops"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>¿A dónde vas?</a>
+</section>
+
+{# home.js fills them #}
+<section aria-labelledby="places-title">
+  <h2 id="places-title">Tus lugares</h2>
+  <div id="shortcuts"><p>Buscando tus lugares…</p></div>
+</section>
+
+<section aria-labelledby="near-title">
+  <h2 id="near-title">Cerca tuyo</h2>
+  <div id="closest"><p>Buscando la parada más cerca…</p></div>
+</section>
+
+{# Hidden by home.js when there are no favorite lines #}
+<section aria-labelledby="line-title">
+  <h2 id="line-title">Tu línea favorita</h2>
+  <div id="favorite-line" data-hide-empty><p>Buscando tu línea favorita…</p></div>
+</section>
+
 <p><a href="/favorites">Ver todas tus favoritas</a></p>
 {% endblock %}

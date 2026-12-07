@@ -743,3 +743,175 @@ label[for="search"] {
 .toast:empty {
   display: none;
 }
+
+/* The home page (index.html). A blue block that says hello by the hour
+   (home.js) and asks where you're going */
+.hero {
+  margin: 0 0 1.5rem;
+  padding: 1.25rem 1rem 1rem;
+  color: var(--surface);
+  background: var(--blue);
+  border-radius: var(--radius-l);
+}
+
+.greeting {
+  margin: 0 0 1rem;
+  font-size: 1.75rem;
+  font-weight: 900;
+}
+
+/* Looks like a search box; for now a link to the map (the trip planner
+   comes later) */
+.where {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3rem;
+  padding: 0 1rem;
+  font-size: 1.1rem;
+  color: var(--text-2);
+  text-decoration: none;
+  background: var(--surface);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-menu);
+}
+
+.where:hover {
+  color: var(--navy);
+}
+
+.where:focus-visible {
+  outline: 3px solid var(--surface);
+  outline-offset: 2px;
+}
+
+.where svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: var(--blue);
+}
+
+/* "Tus lugares": your favorite stops as cards, two in a row */
+.shortcuts {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.shortcut {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+/* The whole card is the link; ✎ sits on top, in its corner */
+.shortcut > a {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.8rem 2.75rem 0.8rem 0.9rem;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-m);
+}
+
+.shortcut > a:hover {
+  background: var(--muted-bg);
+}
+
+.shortcut-name {
+  font-size: 1.15rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.shortcut-stop {
+  font-size: 0.8rem;
+  color: var(--text-2);
+}
+
+.shortcut-next {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+  font-weight: 800;
+}
+
+.shortcut-next .line-chip {
+  flex: none; /* "307DA" keeps its width */
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.4rem;
+  font-size: 0.9rem;
+}
+
+.shortcut-source {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.rename {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font-size: 1.1rem;
+  color: var(--text-2);
+  background: none;
+  border: none;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.rename:hover,
+.rename[aria-expanded="true"] {
+  color: var(--navy);
+  background: var(--muted-bg);
+}
+
+.rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0 0.9rem 0.8rem;
+}
+
+.rename-form label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 100%;
+  font-size: 0.8rem;
+}
+
+.rename-form input,
+.rename-form button {
+  width: 100%;
+  min-width: 0;
+}
+
+/* "Agregar": a dashed card that goes to the map */
+.shortcut.add {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: none;
+}
+
+.shortcut.add > a {
+  justify-content: center;
+  align-items: center;
+  min-height: 5.5rem;
+  padding: 0.8rem;
+  font-weight: 800;
+  color: var(--blue);
+}
