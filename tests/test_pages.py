@@ -156,7 +156,7 @@ def test_every_page_has_the_three_sections(with_db):
 
         assert '<nav class="tabs" aria-label="Secciones">' in html
         assert 'href="/"><svg' in tabs and "</svg>Inicio</a>" in tabs
-        assert 'href="/stops"><svg' in tabs and "</svg>Mapa</a>" in tabs
+        assert 'href="/stops"><svg' in tabs and "</svg>Paradas cercanas</a>" in tabs
         assert 'href="/routes"><svg' in tabs and "</svg>Líneas</a>" in tabs
         # Favorites is reached from the home page, not from the bar
         assert "/favorites" not in tabs
@@ -194,7 +194,7 @@ def test_the_lines_page_is_called_mapa_de_líneas(with_db):
     html = with_db.get("/routes").text
 
     assert "<title>Mapa de líneas · notibondi</title>" in html
-    assert "<h1>Mapa de líneas</h1>" in html
+    assert '<h1 id="sheet-title">Mapa de líneas</h1>' in html
     assert "Buscar línea" not in html
 
 
@@ -204,6 +204,19 @@ def test_the_lines_page_has_a_map(with_db):
     assert '<div id="lines-map"></div>' in html
     assert "/static/maplibre-gl.js" in html
     assert "/static/lines_map.js" in html
+
+
+def test_the_lines_map_fills_the_screen_with_the_picker_in_a_sheet(with_db):
+    # Like the stops page: the map behind, the line picker over it
+    html = with_db.get("/routes").text
+
+    assert "map-page full-map" in html
+    assert (
+        '<section id="sheet" class="sheet" data-height="half" data-map="lines-map"'
+        in html
+    )
+    assert "/static/sheet.js" in html
+    assert html.index('id="sheet"') < html.index('id="line-select"')
 
 
 def test_the_lines_map_starts_at_the_obelisco():

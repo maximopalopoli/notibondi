@@ -960,6 +960,7 @@ label[for="search"] {
 }
 
 .full-map #stops-map,
+.full-map #lines-map,
 .full-map #map {
   position: fixed;
   z-index: 0;
@@ -1084,6 +1085,7 @@ label[for="search"] {
   }
 
   .full-map #stops-map,
+  .full-map #lines-map,
   .full-map #map {
     inset: 5rem 0 0 24rem;
   }

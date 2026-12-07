@@ -65,7 +65,8 @@ const RouteLayers = (() => {
 
   // Once, after the map's "load": empty sources and their layers.
   // options.legend: false when the page has its own direction picker (the
-  // line page); options.padding(): the fit's padding, if not 40 all round
+  // line page); options.legendAfter: the element to put it after, if not
+  // the map; options.padding(): the fit's padding, if not 40 all round
   let padding = () => 40;
 
   function add(map, options = {}) {
@@ -168,7 +169,7 @@ const RouteLayers = (() => {
       const button = event.target.closest("button");
       if (button) pick(map, button);
     });
-    map.getContainer().after(legend);
+    (options.legendAfter ?? map.getContainer()).after(legend);
   }
 
   // A stop is a 4 px circle: a finger misses it. Look in a box around the

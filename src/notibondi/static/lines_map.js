@@ -1,6 +1,7 @@
-// The map on the "Mapa de líneas" page. It starts on the city around you,
-// or the Obelisco when the browser doesn't say where you are, and draws the
-// branch you pick from the list (route_layers.js) without leaving the page.
+// The map on the "Mapa de líneas" page, the whole screen with the picker
+// in a sheet (sheet.js). It starts on the city around you, or the Obelisco
+// when the browser doesn't say where you are, and draws the branch you pick
+// from the list (route_layers.js) without leaving the page.
 
 const OBELISCO = [-58.3816, -34.6037]; // [lon, lat]
 const ME = "#1a56c4";
@@ -17,7 +18,14 @@ const map = new maplibregl.Map({
 // Sources can only be added once the style has loaded. A promise, because
 // the location may come before or after that
 const loaded = new Promise((resolve) => map.once("load", resolve));
-loaded.then(() => RouteLayers.add(map));
+// The legend of the directions in the sheet, under the branches; the
+// route fits in the part of the map the sheet doesn't cover
+loaded.then(() =>
+  RouteLayers.add(map, {
+    legendAfter: document.getElementById("search-results"),
+    padding: () => ({ top: 40, left: 40, right: 40, bottom: Sheet.covered() + 40 }),
+  }),
+);
 
 // Once the user moves the map, a late location must not take it away
 let userMoved = false;
@@ -80,7 +88,6 @@ function showBranch(link) {
       },
     ),
   );
-  document.getElementById("lines-map").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 results.addEventListener("click", (event) => {
