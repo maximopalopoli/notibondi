@@ -1,18 +1,5 @@
-// Small things every page needs: closing the menu, and opening and closing
-// a stop's arrivals.
-
-const menu = document.querySelector(".menu");
-
-// <details> only closes from its own button; also close it from outside
-document.addEventListener("click", (event) => {
-  if (menu.open && !menu.contains(event.target)) menu.open = false;
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && menu.open) {
-    menu.open = false;
-    menu.querySelector("summary").focus();
-  }
-});
+// Small things every page needs: opening and closing a stop's arrivals,
+// and a stop's panel.
 
 // A stop's button loads its arrivals with htmx. Tapping it again used to
 // reload them; now it closes them. This runs in the capture phase, before
@@ -99,7 +86,7 @@ document.addEventListener("click", (event) => {
   if (event.target.closest(".detail-close")) closeDetail();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !detail.hidden && !menu.open) closeDetail();
+  if (event.key === "Escape" && !detail.hidden) closeDetail();
 });
 window.addEventListener("popstate", () => {
   if (!detail.hidden && !location.pathname.startsWith("/stops/")) hideDetail();

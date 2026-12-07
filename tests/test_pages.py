@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 from notibondi.main import app, docs_urls, message
 
+STATIC = Path(__file__).parent.parent / "src/notibondi/static"
+
 # Most pages don't touch the database, so they don't need the client fixture.
 # The lines page does (its select lists the lines): those tests use with_db.
 client = TestClient(app)
@@ -134,35 +136,58 @@ def test_stops_page_has_search_input_wired_to_the_partial():
     assert 'id="search-results"' in html
 
 
-# The header and its menu, on every page
+# The sections, on every page: a bar at the bottom on a phone
 
 PAGES = ["/", "/favorites", "/stops", "/routes"]
 
 
-def menu_of(html: str) -> str:
-    return html[html.index('<details class="menu">') : html.index("</details>")]
+def tabs_of(html: str) -> str:
+    return html[html.index('<nav class="tabs"') : html.index("</nav>")]
 
 
-def test_every_page_has_the_menu_with_its_links(with_db):
+def test_every_page_has_the_three_sections(with_db):
     for url in PAGES:
         html = with_db.get(url).text
-        # The current page's link has it; the next test checks it
-        menu = menu_of(html).replace(' aria-current="page"', "")
+        tabs = (
+            tabs_of(html)
+            .replace(' aria-current="page"', "")
+            .replace(' aria-current="true"', "")
+        )
 
-        assert '<summary aria-label="Menú">' in menu
-        assert 'href="/">Inicio</a>' in menu
-        assert 'href="/favorites">Favoritas</a>' in menu
-        assert 'href="/stops">Paradas cerca</a>' in menu
-        assert 'href="/routes">Mapa de líneas</a>' in menu
+        assert '<nav class="tabs" aria-label="Secciones">' in html
+        assert 'href="/"><svg' in tabs and "</svg>Inicio</a>" in tabs
+        assert 'href="/stops"><svg' in tabs and "</svg>Mapa</a>" in tabs
+        assert 'href="/routes"><svg' in tabs and "</svg>Líneas</a>" in tabs
+        # Favorites is reached from the home page, not from the bar
+        assert "/favorites" not in tabs
         assert "/static/ui.js" in html
 
 
-def test_the_menu_marks_the_page_you_are_on(with_db):
-    for url in PAGES:
-        menu = menu_of(with_db.get(url).text)
+def test_the_old_menu_is_gone(with_db):
+    html = with_db.get("/").text
 
-        assert menu.count('aria-current="page"') == 1
-        assert f'<a href="{url}" aria-current="page">' in menu
+    assert '<details class="menu">' not in html
+    assert "menu" not in (STATIC / "ui.js").read_text()
+
+
+def test_the_bar_marks_the_page_you_are_on(with_db):
+    for url in ["/", "/stops", "/routes"]:
+        tabs = tabs_of(with_db.get(url).text)
+
+        assert tabs.count("aria-current") == 1
+        assert f'<a href="{url}" aria-current="page">' in tabs
+
+
+def test_the_bar_marks_the_section_of_pages_without_a_tab(with_db):
+    # The favorites are part of the home page
+    tabs = tabs_of(with_db.get("/favorites").text)
+
+    assert tabs.count("aria-current") == 1
+    assert '<a href="/" aria-current="true">' in tabs
+
+
+def test_the_home_page_links_to_the_favorites(with_db):
+    assert 'href="/favorites"' in with_db.get("/").text
 
 
 def test_the_lines_page_is_called_mapa_de_líneas(with_db):

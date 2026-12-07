@@ -120,3 +120,9 @@ def test_the_panels_line_must_be_a_line_name(client):
     url = f"/partials/stops/{PLAZA_ITALIA}/detail"
 
     assert client.get(url, params={"line": "<b>"}).status_code == 422
+
+
+def test_a_stop_page_marks_the_map_section(client):
+    html = client.get(f"/stops/{PLAZA_ITALIA}").text
+
+    assert '<a href="/stops" aria-current="true">' in html

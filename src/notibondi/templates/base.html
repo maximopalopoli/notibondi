@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# viewport-fit=cover: on an iPhone, env(safe-area-inset-bottom) gives the
+     height of the home bar, so the nav bar can sit over it #}
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}notibondi{% endblock %}</title>
   {# Installable on a phone (PWA): its name, icons and colors #}
   <link rel="manifest" href="{{ static_url('manifest.webmanifest') }}">
@@ -28,15 +30,21 @@
   <header class="top">
     {# The home page's title is the name; the other pages have their own h1 #}
     {% block brand %}<a class="brand" href="/">notibondi</a>{% endblock %}
-    {# <details> opens and closes without JS; ui.js only closes it from outside #}
-    <details class="menu">
-      <summary aria-label="Menú">☰</summary>
-      <nav>
-        {% for href, text in [("/", "Inicio"), ("/favorites", "Favoritas"), ("/stops", "Paradas cerca"), ("/routes", "Mapa de líneas")] %}
-        <a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ text }}</a>
-        {% endfor %}
-      </nav>
-    </details>
+    {# The main sections: a bar at the bottom on a phone (style.css), at the
+       top right on a computer. Same links, no JS. "page" is the page you
+       are on; "true" is the section (a line, a stop, the favorites, which
+       you reach from the home page) #}
+    <nav class="tabs" aria-label="Secciones">
+      {%- set path = request.url.path %}
+      {%- for href, text, icon, section in [
+            ("/", "Inicio", "M4 11 12 4l8 7v9h-5v-6H9v6H4z", ["/favorites"]),
+            ("/stops", "Mapa", "M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 4.5A2.5 2.5 0 1 1 12 11.5 2.5 2.5 0 0 1 12 6.5z", ["/stops/"]),
+            ("/routes", "Líneas", "M6 3h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2v2h-3v-2H9v2H6v-2a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 3v5h12V6zm1.5 8a1.5 1.5 0 1 0 0 .01zm9 0a1.5 1.5 0 1 0 0 .01z", ["/routes/"]),
+          ] %}
+      {%- set current = "page" if path == href else ("true" if path in section or (section[0].endswith("/") and path.startswith(section[0])) else none) %}
+      <a href="{{ href }}"{% if current %} aria-current="{{ current }}"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg>{{ text }}</a>
+      {%- endfor %}
+    </nav>
   </header>
   {% block content %}{% endblock %}
   {# A stop's panel, over any page. /stops/{id} comes with it open #}
