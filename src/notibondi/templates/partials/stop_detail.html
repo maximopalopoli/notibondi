@@ -9,8 +9,9 @@
 </div>
 {% if detail_stop.lines %}
 <ul class="lines">
-  {# With ?line, the arrivals are only that line's: its chip says so #}
-  {% for name in detail_stop.lines %}<li class="{{ chip_class(name) }}{% if name == line %} current{% endif %}">{{ name }}</li>{% endfor %}
+  {# One chip per number (number_chips). With ?line, the arrivals are only
+     that line's: its chip says so, with its branch #}
+  {% for name, current in number_chips(detail_stop.lines, line) %}<li class="{{ chip_class(name) }}{% if current %} current{% endif %}">{{ name }}</li>{% endfor %}
 </ul>
 {% endif %}
 <p class="updated" aria-live="polite"></p>

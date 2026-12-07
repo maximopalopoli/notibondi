@@ -2,16 +2,16 @@
      hx-get="/partials/stops/{{ stop_id }}/arrivals{{ query_string(distance_m=distance_m, line=line) }}"
      hx-trigger="every 30s"
      hx-swap="outerHTML">
-  {# One ☆ per line and direction, on its first row: three stars of the same
-     line is noise. None when the list is already of one line (a favorite
-     line's stop), whose star is on top #}
+  {# One ☆ per line and direction, on its row. None when the list is already
+     of one line (a favorite line's stop), whose star is on top #}
   {% set starred = namespace(keys=[]) %}
   <ul>
-    {% for a, leave in rows %}
-    <li{% if leave is not none and leave < 0 %} class="unreachable"{% endif %}>
-      {# A grid (style.css): what and "Salí en" on the left; the minutes and
-         the tag on the right, so a long destination never cuts the tag #}
-      <span class="what">
+    {% for row in rows %}
+    {% set a = row.arrival %}
+    <li class="arrival{% if row.first %} first{% endif %}{% if not row.reachable %} unreachable{% endif %}">
+      {# A grid (style.css): the chip on the left; the destination and how
+         sure it is in the middle; the minutes on the right #}
+      <span class="chip">
         {%- set key = a.line ~ ":" ~ a.direction_id %}
         {%- if not line and a.direction_id is not none and key not in starred.keys %}
         {%- set starred.keys = starred.keys + [key] %}
@@ -19,16 +19,17 @@
                 aria-label="Línea favorita: {{ a.line }} {{ a.headsign }}"
                 data-line="{{ a.line }}" data-direction="{{ a.direction_id }}">☆</button>
         {%- endif %}
-        <strong class="{{ chip_class(a.line) }}">{{ a.line }}</strong> {% if a.branch_known %}{{ a.headsign }}{% else %}<span class="unsure">ramal sin confirmar</span>{% endif %}</span>
-      <span class="tag tag-{{ a.source }}">{% if a.source == "realtime" %}en vivo{% else %}programado{% endif %}</span>
-      <span class="minutes">{% if a.minutes == 0 %}llegando{% else %}{{ a.minutes }} min{% endif %}</span>
-      {% if leave is not none %}
-      <span class="leave">
-        {%- if leave > 0 %}Salí en {{ leave }} min
-        {%- elif leave == 0 %}Salí ahora
-        {%- else %}No llegás{% endif %}
-        {%- if a.source == "scheduled" and leave >= 0 %} (programado, puede variar){% endif -%}
+        <strong class="{{ chip_class(a.line) }}">{{ a.line }}</strong></span>
+      <span class="what">{% if a.branch_known %}{{ a.headsign }}{% else %}<span class="unsure">ramal sin confirmar</span>{% endif %}</span>
+      {# "en vivo" and "programado" said in words, not only with a color #}
+      <span class="when">
+        <span class="tag tag-{{ a.source }}">{% if a.source == "realtime" %}en vivo{% else %}programado{% endif %}</span>
+        {%- if row.leave is not none %} · {% if row.leave > 0 %}salí en {{ row.leave }} min{% elif row.leave == 0 %}salí ahora{% else %}no llegás{% endif %}{% endif %}
+        {%- if a.source == "scheduled" and row.reachable %}{% if row.leave is none %} · {% else %}, {% endif %}puede variar{% endif %}
       </span>
+      <span class="minutes{% if a.minutes == 0 %} now{% endif %}">{% if a.minutes == 0 %}llegando{% else %}{{ a.minutes }} min{% endif %}</span>
+      {% if row.later %}
+      <span class="later">después {{ row.later[:-1] | join(", ") }}{% if row.later | length > 1 %} y {% endif %}{{ row.later[-1] }} min</span>
       {% endif %}
     </li>
     {% else %}

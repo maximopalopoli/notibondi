@@ -18,11 +18,12 @@ from sqlalchemy import Connection
 from sqlalchemy.exc import OperationalError
 from starlette.concurrency import run_in_threadpool
 
+from notibondi.arrival_rows import group_rows
 from notibondi.config import get_settings
 from notibondi.db import Conn, DbEngine, database_ok, db_error_reason, get_engine
 from notibondi.fixtures import load_fixtures
 from notibondi.geocode import GeocodeBusy, GeocodeError, Geocoder
-from notibondi.line_colors import chip_class
+from notibondi.line_colors import chip_class, number_chips
 from notibondi.realtime import (
     line_number,
     load_directions_by_stop,
@@ -199,6 +200,7 @@ templates.env.globals["MAX_FAVORITE_STOPS"] = MAX_FAVORITE_STOPS
 templates.env.globals["MAX_FAVORITE_LINES"] = MAX_FAVORITE_LINES
 # A line's chip: the same color for its number everywhere (line_colors.py)
 templates.env.globals["chip_class"] = chip_class
+templates.env.globals["number_chips"] = number_chips
 
 
 # async, like get_geocoder: a sync dependency runs in a thread, and /health
@@ -629,9 +631,9 @@ def stop_arrivals_partial(
     arrivals = arrivals_for(conn, live, stop_id, at, line)
     # Without a distance (search by name) there's nothing to walk from
     walk = walk_minutes(distance_m) if distance_m is not None else None
-    rows = [
-        (a, leave_in(a.minutes, walk) if walk is not None else None) for a in arrivals
-    ]
+    rows = group_rows(
+        [(a, leave_in(a.minutes, walk) if walk is not None else None) for a in arrivals]
+    )
     return templates.TemplateResponse(
         request,
         "partials/arrivals.html",

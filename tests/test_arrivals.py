@@ -262,7 +262,8 @@ def test_arrivals_partial_returns_an_html_fragment(client_at):
 def test_arrivals_partial_shows_line_headsign_and_minutes(client_at):
     html = client_at(at(TUESDAY, 8)).get(ARRIVALS_PARTIAL).text
 
-    assert chip("152A") + " a Olivos" in html
+    assert chip("152A") in html
+    assert '<span class="what">a Olivos</span>' in html
     assert "5 min" in html
     assert "programado" in html
     assert "en vivo" not in html
@@ -271,7 +272,8 @@ def test_arrivals_partial_shows_line_headsign_and_minutes(client_at):
 def test_arrivals_partial_uses_the_injected_time(client_at):
     html = client_at(at(TUESDAY, 23, 30)).get(ARRIVALS_PARTIAL).text
 
-    assert chip("505R3") + " a Merlo" in html
+    assert chip("505R3") in html
+    assert '<span class="what">a Merlo</span>' in html
     assert "70 min" in html
 
 
@@ -363,7 +365,7 @@ def test_arrivals_partial_says_when_to_leave(client_at):
         client_at(at(TUESDAY, 8)).get(ARRIVALS_PARTIAL, params={"distance_m": 246}).text
     )
 
-    assert "Salí en 1 min" in html
+    assert "· salí en 1 min" in html
 
 
 def test_arrivals_partial_says_leave_now(client_at):
@@ -372,7 +374,7 @@ def test_arrivals_partial_says_leave_now(client_at):
         client_at(at(TUESDAY, 8)).get(ARRIVALS_PARTIAL, params={"distance_m": 307}).text
     )
 
-    assert "Salí ahora" in html
+    assert "· salí ahora" in html
 
 
 def test_arrivals_partial_greys_out_a_bus_you_cant_reach(client_at):
@@ -381,8 +383,8 @@ def test_arrivals_partial_greys_out_a_bus_you_cant_reach(client_at):
         client_at(at(TUESDAY, 8)).get(ARRIVALS_PARTIAL, params={"distance_m": 400}).text
     )
 
-    assert "No llegás" in html
-    assert 'class="unreachable"' in html
+    assert "· no llegás" in html
+    assert '<li class="arrival unreachable">' in html
     # Still listed, so the list doesn't jump every 30 s
     assert chip("152A") in html
     assert "puede variar" not in html
@@ -393,14 +395,16 @@ def test_arrivals_partial_warns_that_a_scheduled_time_may_change(client_at):
         client_at(at(TUESDAY, 8)).get(ARRIVALS_PARTIAL, params={"distance_m": 0}).text
     )
 
-    assert "Salí en 5 min (programado, puede variar)" in html
+    assert "programado</span> · salí en 5 min, puede variar" in html
 
 
 def test_arrivals_partial_without_distance_says_nothing_about_leaving(client_at):
     html = client_at(at(TUESDAY, 8)).get(ARRIVALS_PARTIAL).text
 
-    assert "Salí" not in html
-    assert "No llegás" not in html
+    assert "salí" not in html
+    assert "no llegás" not in html
+    # Only the warning
+    assert "programado</span> · puede variar" in html
     assert f'hx-get="{ARRIVALS_PARTIAL}"' in html
 
 
@@ -540,8 +544,10 @@ def test_arrivals_partial_tags_each_row_of_a_mixed_list(client_live):
 
     html = client_live(at(TUESDAY, 8), live).get(ARRIVALS_PARTIAL).text
 
-    assert tags(html) == ["realtime", "scheduled", "realtime"]
-    assert html.count("en vivo") == 2
+    # The two 60s are one row: the first big, the second under it
+    assert tags(html) == ["realtime", "scheduled"]
+    assert "después 9 min" in html
+    assert html.count("en vivo") == 1
     assert html.count("programado") == 1
 
 
@@ -687,9 +693,13 @@ def test_a_bus_of_unknown_branch_says_so(client_live):
         .text
     )
 
-    assert chip("152") + ' <span class="unsure">ramal sin confirmar</span>' in html
+    assert chip("152") in html
+    assert (
+        '<span class="what"><span class="unsure">ramal sin confirmar</span></span>'
+        in html
+    )
     # And the 152A keeps its schedule
-    assert chip("152A") + " a Olivos" in html
+    assert '<span class="what">a Olivos</span>' in html
 
 
 def test_a_bus_of_unknown_branch_shows_with_a_branch_of_its_number(client_live):

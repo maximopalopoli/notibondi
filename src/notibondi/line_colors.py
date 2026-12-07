@@ -37,6 +37,23 @@ def line_color(name: str) -> str:
     return PALETTE[line_color_index(name)]
 
 
+def number_chips(
+    lines: list[str], current: str | None = None
+) -> list[tuple[str, bool]]:
+    """The chips of a stop's panel: one per number, not per branch (the 96
+    has 17 branches at some stops; the arrivals say which one). The current
+    line (?line, the panel of one line) keeps its branch: [("96G", True)].
+    """
+    current_number = (line_number(current) or current) if current else None
+    chips: dict[str, tuple[str, bool]] = {}
+    for line in lines:
+        number = line_number(line) or line
+        if number not in chips:
+            is_current = number == current_number
+            chips[number] = (current if is_current else number, is_current)
+    return list(chips.values())
+
+
 def chip_class(name: str) -> str:
     """The classes of a line's chip in the templates: a class, not an inline
     style, so the CSP of stage 11 doesn't need 'unsafe-inline' for styles."""

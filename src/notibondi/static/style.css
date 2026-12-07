@@ -321,56 +321,108 @@ input[type="search"] {
   margin: 0;
 }
 
-/* Each arrival:   59B R2 x Bº Golf a Estación BsAs      6 min
-                   Salí en 5 min                         en vivo */
+/* Each arrival, one row per line and direction (arrival_rows.py):
+     ☆ [152A]  a Olivos                                  5 min
+               en vivo · salí en 2 min
+               después 13 y 27 min                                    */
 .arrivals li {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto 1fr auto;
   column-gap: 0.75rem;
-  align-items: baseline;
-  padding: 0.3rem 0;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.arrivals li:last-child {
+  border-bottom: none;
+}
+
+/* Wide enough for the star and a chip like "96AD", so the destinations
+   of every row start at the same place */
+.arrivals li > .chip {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  display: flex;
+  align-items: center;
+  min-width: 5.75rem;
 }
 
 .arrivals li > .what {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.minutes {
   grid-column: 2;
   grid-row: 1;
-  font-weight: bold;
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.when {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+.later {
+  grid-column: 2;
+  grid-row: 3;
+  font-size: 0.8rem;
+  color: var(--text-2);
+}
+
+/* Big and in columns that don't move: 5 and 15 take the same width, so
+   the 30 s refresh doesn't make the numbers dance */
+.minutes {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  font-size: 1.5rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-align: right;
 }
 
-.leave {
-  grid-column: 1;
-  grid-row: 2;
-  font-size: 0.875rem;
+.minutes.now {
+  font-size: 1.1rem;
+}
+
+/* The first bus you can still catch */
+.arrivals li.first {
+  margin: 0 -0.6rem;
+  padding: 0.6rem;
+  border-bottom-color: transparent;
+  border-radius: var(--radius-s);
+  background: var(--highlight-bg);
+}
+
+.arrivals li.first .when,
+.arrivals li.first .later {
+  color: var(--highlight-text);
 }
 
 .tag {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: end;
   white-space: nowrap;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   line-height: 1.4;
-  padding: 0 0.3rem;
-  border-radius: 0.25rem;
+  padding: 0 0.35rem;
+  border-radius: 0.4rem;
   color: var(--text-2);
   background: var(--muted-bg);
-}
-
-/* A bus you can't walk to in time: still listed, so the list doesn't jump */
-.unreachable {
-  color: var(--text-2);
 }
 
 .tag-realtime {
   color: var(--surface);
   background: var(--live);
+}
+
+/* A bus you can't walk to in time: still listed, in grey, so the list
+   doesn't jump while you walk. The chip too: grey, white on it 7:1 */
+.unreachable {
+  color: var(--text-2);
+}
+
+.unreachable .line-chip {
+  background: var(--text-2);
 }
 
 /* A live bus of the number, branch unknown: "152 ramal sin confirmar" */
@@ -527,7 +579,8 @@ label[for="search"] {
 /* In an arrival, a small star before its line, once per line and direction */
 .arrivals .fav {
   font-size: 1.1rem;
-  padding: 0 0.3rem 0 0;
+  min-height: 2.75rem;
+  padding: 0 0.4rem 0 0;
 }
 
 /* ↑ ↓ on /favorites, under the stop or the line */
