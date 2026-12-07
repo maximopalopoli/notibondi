@@ -1,11 +1,13 @@
 {# A stop's panel: a bottom sheet on a phone, a side panel on a computer
-   (style.css). ui.js opens it, gives it its own address and closes it #}
+   (style.css); on a map page, inside the sheet in place of the list. ui.js opens it, gives it its own address and closes it #}
 <div class="detail-head" data-stop-id="{{ detail_stop.stop_id }}">
+  {# Back to what was there: the list, on a map page (the panel takes its
+     place in the sheet), or the page #}
+  <button type="button" class="detail-close" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
   <h2 id="detail-title" tabindex="-1">{{ detail_stop.stop_name }}</h2>
   {# favorites.js marks it, like any stop's star #}
   <button type="button" class="fav" aria-pressed="false" aria-label="Favorita"
           data-stop-id="{{ detail_stop.stop_id }}">☆</button>
-  <button type="button" class="detail-close" aria-label="Cerrar">×</button>
 </div>
 {% if detail_stop.lines %}
 <ul class="lines">

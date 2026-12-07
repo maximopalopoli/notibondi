@@ -97,9 +97,12 @@ def test_the_base_map_is_quieter_than_light():
     assert re.search(r'water: "#[0-9a-f]{6}"', BASEMAP)
 
 
-def test_shops_and_cafes_wait_for_street_zoom_but_stations_dont():
-    assert '["==", ["get", "kind"], "station"]' in BASEMAP
-    assert '[">=", ["zoom"], 16]' in BASEMAP
+def test_the_map_shows_stations_but_no_shops():
+    assert (
+        'pois.filter = ["all", pois.filter, ["==", ["get", "kind"], "station"]]'
+        in BASEMAP
+    )
+    assert '["zoom"], 16' not in BASEMAP
 
 
 # Tapping a stop

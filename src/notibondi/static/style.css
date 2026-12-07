@@ -705,13 +705,27 @@ label[for="search"] {
 }
 
 .detail-close {
+  display: grid;
+  place-items: center;
   min-width: 2.75rem;
   min-height: 2.75rem;
-  font-size: 1.6rem;
-  line-height: 1;
+  margin-left: -0.6rem; /* the arrow lines up with the text under it */
+  padding: 0;
+  color: inherit;
   background: none;
   border: none;
+  border-radius: 50%;
   cursor: pointer;
+}
+
+.detail-close:hover {
+  background: var(--muted-bg);
+}
+
+.detail-close svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: currentColor;
 }
 
 .updated {
@@ -1097,16 +1111,22 @@ label[for="search"] {
   }
 }
 
-/* On the map page a stop's panel opens where the list is, on the left, and
-   Back leaves the list as it was */
-@media (min-width: 48rem) {
-  .full-map .detail {
-    left: 0;
-    right: auto;
-    box-sizing: border-box;
-    border-radius: 0 var(--radius-m) 0 0;
-    box-shadow: 0.25rem 0 1.5rem rgb(20 33 61 / 15%);
-  }
+/* On a map page a stop's panel goes inside the sheet (sheet.js moves it
+   there) and takes the place of the list: one panel at a time, with the
+   sheet's heights and handle. Its back arrow brings the list back */
+.sheet > .detail {
+  position: static;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.sheet:has(> .detail:not([hidden])) > :not(.handle, .detail) {
+  display: none;
 }
 
 /* The line page's sheet (route.html) */

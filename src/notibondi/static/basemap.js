@@ -12,8 +12,8 @@ const Basemap = (() => {
   const ASSETS = `${location.origin}/static/basemap`;
   let protocolAdded = false;
 
-  // Quieter than "light": pale water and parks, grey place names, and few
-  // place icons, so the blue and red of the buses are what stands out
+  // Quieter than "light": pale water and parks, grey place names, and no
+  // place icons but stations, so the blue and red of the buses are what stands out
   const QUIET = {
     water: "#c5dbe5",
     ocean_label: "#7b93a3",
@@ -32,13 +32,9 @@ const Basemap = (() => {
   function layers() {
     const all = basemaps.layers("protomaps", flavor(), { lang: "es" });
     const pois = all.find((layer) => layer.id === "pois");
-    // Train and subway stations always (where people change to the bus);
-    // shops, cafés, schools... only at street zoom
-    pois.filter = [
-      "all",
-      pois.filter,
-      ["any", ["==", ["get", "kind"], "station"], [">=", ["zoom"], 16]],
-    ];
+    // Only train and subway stations (where people change to the bus).
+    // Shops, cafés, schools... were noise, and some were in the wrong place
+    pois.filter = ["all", pois.filter, ["==", ["get", "kind"], "station"]];
     return all;
   }
 

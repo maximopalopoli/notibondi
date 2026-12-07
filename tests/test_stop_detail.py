@@ -18,7 +18,10 @@ def test_the_panel_has_the_stop_its_star_and_its_arrivals(client):
     assert f'<li class="{chip_class("152")}">152</li>' in html
     assert ">152A</li>" not in html
     assert f'hx-get="/partials/stops/{PLAZA_ITALIA}/arrivals"' in html
-    assert 'class="detail-close"' in html
+    # Its back arrow comes first, before the name
+    assert html.index('class="detail-close" aria-label="Volver"') < html.index(
+        "detail-title"
+    )
 
 
 def test_the_panel_passes_the_walk_to_its_arrivals(client):

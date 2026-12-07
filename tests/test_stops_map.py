@@ -177,6 +177,15 @@ def test_the_sheet_has_three_heights():
     assert 'const NEXT = { peek: "half", half: "full", full: "peek" };' in js
 
 
+def test_a_stops_panel_takes_the_place_of_the_list():
+    # One panel at a time: the stop's goes inside the sheet, the list hides
+    js = (STATIC / "sheet.js").read_text()
+    css = (STATIC / "style.css").read_text()
+
+    assert "sheet.append(detail);" in js
+    assert ".sheet:has(> .detail:not([hidden])) > :not(.handle, .detail)" in css
+
+
 def test_a_stop_tapped_on_the_map_opens_its_panel():
     js = (STATIC / "stops_map.js").read_text()
 
