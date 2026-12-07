@@ -665,6 +665,7 @@ def test_vehicles_geojson_makes_one_point_per_bus(live_108):
         "direction_id": 0,
         "branch_known": True,
         "color": line_color("108A"),
+        "outline": "#ffffff",
     }
 
 

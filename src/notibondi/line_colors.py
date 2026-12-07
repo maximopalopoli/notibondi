@@ -37,6 +37,22 @@ def line_color(name: str) -> str:
     return PALETTE[line_color_index(name)]
 
 
+def outline_color(color: str) -> str:
+    """The ring around a bus of this color on the map: white on a dark color,
+    black on a light one, whichever stands out more (WCAG contrast)."""
+    channels = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
+    ]
+    luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    # Contrast with white is 1.05 / (L + 0.05); with black, (L + 0.05) / 0.05
+    return (
+        "#ffffff"
+        if 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05
+        else "#000000"
+    )
+
+
 def number_chips(
     lines: list[str], current: str | None = None
 ) -> list[tuple[str, bool]]:

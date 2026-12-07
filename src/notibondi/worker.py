@@ -16,7 +16,7 @@ from notibondi.gcba import (
     fetch_trip_updates,
     fetch_vehicle_positions,
 )
-from notibondi.line_colors import line_color
+from notibondi.line_colors import line_color, outline_color
 from notibondi.realtime import (
     LiveArrival,
     Vehicle,
@@ -123,6 +123,7 @@ def vehicles_geojson(
                         "label": v.label,
                         # Same as its chip (line_colors.py), so the map matches the list
                         "color": line_color(line),
+                        "outline": outline_color(line_color(line)),
                         "timestamp": v.timestamp,
                         # The stops' direction; the feed's one when they don't tell
                         "direction_id": live.directions.get(

@@ -10,7 +10,13 @@ from pathlib import Path
 import pytest
 
 from notibondi import main
-from notibondi.line_colors import PALETTE, chip_class, line_color, line_color_index
+from notibondi.line_colors import (
+    PALETTE,
+    chip_class,
+    line_color,
+    line_color_index,
+    outline_color,
+)
 from notibondi.realtime import Vehicle
 from notibondi.stops import stop_line_paths
 from notibondi.worker import LiveFeed, vehicles_geojson
@@ -97,3 +103,14 @@ def test_the_buses_come_with_the_color_of_their_line():
     (feature,) = vehicles_geojson(live, "152A", time.time())["features"]
 
     assert feature["properties"]["color"] == line_color("152A")
+
+
+def test_a_bus_ring_is_white_on_dark_colors_and_black_on_light_ones():
+    assert outline_color("#000000") == "#ffffff"
+    assert outline_color("#ffffff") == "#000000"
+    assert outline_color("#facc15") == "#000000"  # yellow
+
+
+def test_every_line_color_gets_a_white_ring():
+    # The palette is dark (white text on it), so its buses all ring in white
+    assert {outline_color(color) for color in PALETTE} == {"#ffffff"}

@@ -1,15 +1,16 @@
 // The map on the stops page, the whole screen behind the list's sheet
 // (sheet.js): where you are (or the address you searched), the stops near
 // you, and the buses of the line you tapped under a stop. Tapping a stop
-// on the map opens its panel (ui.js), and Back goes back to the list.
+// on the map opens its panel (ui.js), and Back goes back to the list. With
+// the panel open, its live lines go on the map: their buses and paths.
 
 const mapEl = document.getElementById("stops-map");
 const stopsEl = document.getElementById("stops");
 
 const ME = "#1a56c4";
 const BUS = "#facc15";
-// The path of the tapped line comes in its own color (properties.color, the
-// same as its chip); this dark one only if a path came without it
+// Each path comes in its line's color (properties.color, the same as its
+// chip); this dark one only if a path came without it
 const PATH = "#374151";
 const VEHICLES_EVERY_MS = 30_000;
 
@@ -20,8 +21,9 @@ let ready = false;
 // What to draw once the map has loaded (the first stops usually come before)
 let pending = null;
 let selectedStop = null;
-// The line tapped under the open stop: only its buses go on the map
-let selectedLine = null;
+// The lines whose buses and paths are on the map: the one tapped under the
+// open stop, or the live ones of its panel
+let selectedLines = [];
 let vehiclesTimer = null;
 
 function point(lon, lat, properties = {}) {
@@ -72,15 +74,15 @@ function createMap() {
     map.addSource("vehicles", { type: "geojson", data: EMPTY });
     map.addSource("path", { type: "geojson", data: EMPTY });
 
-    // The tapped line's path, under everything, with arrows the way it goes
+    // The lines' paths, under everything, with arrows the way they go: one
+    // arrow image per color (pathData adds them)
     map.addLayer({
       id: "path",
       type: "line",
       source: "path",
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": PATH, "line-width": 4, "line-opacity": 0.8 },
+      paint: { "line-color": ["coalesce", ["get", "color"], PATH], "line-width": 4, "line-opacity": 0.8 },
     });
-    map.addImage("path-arrow", RouteLayers.arrowImage(PATH), { pixelRatio: 2 });
     map.addLayer({
       id: "path-arrows",
       type: "symbol",
@@ -88,7 +90,7 @@ function createMap() {
       layout: {
         "symbol-placement": "line",
         "symbol-spacing": 80,
-        "icon-image": "path-arrow",
+        "icon-image": ["get", "arrow"],
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
       },
@@ -118,17 +120,19 @@ function createMap() {
         "circle-stroke-width": 4,
       },
     });
-    // The buses go faded when their branch is unknown, like on the line map
+    // Each bus in its line's color, like its path, with a ring that stands
+    // out from it (properties.outline: white on a dark color, black on a
+    // light one). Faded when its branch is unknown, like on the line map
     map.addLayer({
       id: "vehicles",
       type: "circle",
       source: "vehicles",
       paint: {
-        "circle-radius": 7,
-        "circle-color": BUS,
+        "circle-radius": 8,
+        "circle-color": ["coalesce", ["get", "color"], BUS],
         "circle-opacity": ["case", ["get", "branch_known"], 1, 0.45],
-        "circle-stroke-color": "#000000",
-        "circle-stroke-width": ["case", ["get", "branch_known"], 2, 1],
+        "circle-stroke-color": ["coalesce", ["get", "outline"], "#000000"],
+        "circle-stroke-width": ["case", ["get", "branch_known"], 3, 1.5],
       },
     });
     // You on top of everything: a blue dot with a white border
@@ -192,7 +196,7 @@ function draw({ origin, stops }) {
 // The stop whose arrivals are open: highlight it. No buses until a line is tapped.
 function select(stopId) {
   selectedStop = stopId;
-  showLine(null);
+  showLines([]);
   for (const li of stopsEl.querySelectorAll("ul.stops > li.selected")) {
     li.classList.remove("selected");
   }
@@ -203,13 +207,13 @@ function select(stopId) {
   map.setFilter("stop-selected", ["==", ["get", "stop_id"], stopId ?? ""]);
 }
 
-// The buses of one line of the open stop, or none (null)
-function showLine(line) {
-  selectedLine = line;
+// The buses and paths of these lines of the open stop, or none ([])
+function showLines(lines) {
+  selectedLines = lines;
   clearTimeout(vehiclesTimer);
   for (const button of stopsEl.querySelectorAll(".line[data-line]")) {
     const li = button.closest("li[data-stop-id]");
-    const on = line !== null && li?.dataset.stopId === selectedStop && button.dataset.line === line;
+    const on = li?.dataset.stopId === selectedStop && lines.includes(button.dataset.line);
     button.setAttribute("aria-pressed", String(on));
   }
   for (const note of stopsEl.querySelectorAll(".no-live-line")) note.remove();
@@ -217,31 +221,51 @@ function showLine(line) {
     map.getSource("vehicles").setData(EMPTY);
     map.getSource("path").setData(EMPTY);
   }
-  if (line !== null && ready) {
-    loadPath();
+  if (lines.length > 0 && ready) {
+    loadPaths();
     refreshVehicles(true);
   }
 }
 
-// The path doesn't move: once per tap, not every 30 s
-async function loadPath() {
+// Is it still the same stop and lines as when a request went out?
+function stillShowing(stopId, lines) {
+  return stopId === selectedStop && lines === selectedLines;
+}
+
+// One GeoJSON from one request per line
+async function fetchLines(stopId, lines, url) {
+  const stop = encodeURIComponent(stopId);
+  const collections = await Promise.all(
+    lines.map(async (line) => {
+      const response = await fetch(url(stop, encodeURIComponent(line)));
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      return response.json();
+    }),
+  );
+  return { type: "FeatureCollection", features: collections.flatMap((c) => c.features) };
+}
+
+// Each path with the arrow of its color
+function pathData(data) {
+  for (const feature of data.features) {
+    const color = feature.properties.color ?? PATH;
+    const arrow = `arrow-${color}`;
+    if (!map.hasImage(arrow)) map.addImage(arrow, RouteLayers.arrowImage(color), { pixelRatio: 2 });
+    feature.properties.arrow = arrow;
+  }
+  return data;
+}
+
+// The paths don't move: once, not every 30 s
+async function loadPaths() {
   const stopId = selectedStop;
-  const line = selectedLine;
+  const lines = selectedLines;
   try {
-    const response = await fetch(
-      `/api/v1/stops/${encodeURIComponent(stopId)}/lines/${encodeURIComponent(line)}/geojson`,
-    );
-    if (!response.ok) throw new Error(`status ${response.status}`);
-    const data = await response.json();
-    if (stopId === selectedStop && line === selectedLine) {
-      const color = data.features[0]?.properties.color ?? PATH;
-      map.setPaintProperty("path", "line-color", color);
-      map.updateImage("path-arrow", RouteLayers.arrowImage(color));
-      map.getSource("path").setData(data);
-    }
+    const data = await fetchLines(stopId, lines, (stop, line) => `/api/v1/stops/${stop}/lines/${line}/geojson`);
+    if (stillShowing(stopId, lines)) map.getSource("path").setData(pathData(data));
   } catch (error) {
-    // The buses still show without it
-    console.error("could not load the path", error);
+    // The buses still show without them
+    console.error("could not load the paths", error);
   }
 }
 
@@ -274,30 +298,24 @@ function fitNearest(features) {
 
 async function refreshVehicles(first = false) {
   const stopId = selectedStop;
-  const line = selectedLine;
-  const current = () => stopId === selectedStop && line === selectedLine;
+  const lines = selectedLines;
   // A hidden tab doesn't need new positions; check again in the next round
   if (!document.hidden) {
     try {
-      const response = await fetch(
-        `/api/v1/stops/${encodeURIComponent(stopId)}/vehicles?line=${encodeURIComponent(line)}`,
-      );
-      if (response.ok) {
-        const data = await response.json();
-        // Another stop or line may have been tapped while this one was loading
-        if (!current()) return;
-        map.getSource("vehicles").setData(data);
-        stopsEl.querySelector(".no-live-line")?.remove();
-        if (data.features.length === 0) noLiveNote(line);
-        else if (first) fitNearest(data.features);
-      } else {
-        console.error("could not load the buses", response.status);
-      }
+      // ?line=: only the buses going this stop's way
+      const data = await fetchLines(stopId, lines, (stop, line) => `/api/v1/stops/${stop}/vehicles?line=${line}`);
+      // Another stop or line may have been tapped while these were loading
+      if (!stillShowing(stopId, lines)) return;
+      map.getSource("vehicles").setData(data);
+      stopsEl.querySelector(".no-live-line")?.remove();
+      if (data.features.length === 0) {
+        if (lines.length === 1) noLiveNote(lines[0]);
+      } else if (first) fitNearest(data.features);
     } catch (error) {
       console.error("could not load the buses", error);
     }
   }
-  if (current()) {
+  if (stillShowing(stopId, lines)) {
     vehiclesTimer = setTimeout(refreshVehicles, VEHICLES_EVERY_MS);
   }
 }
@@ -352,7 +370,34 @@ stopsEl.addEventListener("click", (event) => {
   // Already open, but another stop was opened after it: this one again
   if (selectedStop !== li.dataset.stopId) select(li.dataset.stopId);
   const line = button.dataset.line;
-  showLine(button.getAttribute("aria-pressed") === "true" ? null : line);
+  showLines(button.getAttribute("aria-pressed") === "true" ? [] : [line]);
   // To see them coming: the sheet down to half, if it covered the map
-  if (selectedLine && Sheet.height() === "full") Sheet.show("half");
+  if (selectedLines.length > 0 && Sheet.height() === "full") Sheet.show("half");
 });
+
+// A stop's panel (ui.js puts it in #detail, sheet.js inside the sheet): the
+// lines it says come live go on the map, their buses and their paths. Not
+// the scheduled ones, which have no bus to show, nor a bus of unknown branch,
+// whose path we can't tell.
+const detailEl = document.getElementById("detail");
+
+function panelLiveLines() {
+  const strongs = detailEl.querySelectorAll(".arrival:has(.tag-realtime):not(:has(.unsure)) .chip > strong");
+  return [...new Set([...strongs].map((strong) => strong.textContent.trim()))];
+}
+
+// Its arrivals came, or came again (every 30 s)
+detailEl.addEventListener("htmx:afterSwap", () => {
+  const stopId = detailEl.querySelector(".detail-head")?.dataset.stopId;
+  // The panel itself, before its arrivals: nothing yet
+  if (!stopId || !detailEl.querySelector(".arrivals") || !map) return;
+  const lines = panelLiveLines();
+  if (stopId === selectedStop && lines.join() === selectedLines.join()) return;
+  if (stopId !== selectedStop) select(stopId);
+  showLines(lines);
+});
+
+// Back to the list: its map, without the panel's lines
+new MutationObserver(() => {
+  if (detailEl.hidden) showLines([]);
+}).observe(detailEl, { attributes: true, attributeFilter: ["hidden"] });

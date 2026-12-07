@@ -196,6 +196,22 @@ def test_a_stop_tapped_on_the_map_opens_its_panel():
     assert "pinToTop" not in js
 
 
+def test_a_stops_panel_shows_its_live_lines_on_the_map():
+    # Its buses and their paths, one request per line, the way they come
+    js = (STATIC / "stops_map.js").read_text()
+
+    assert 'detailEl.addEventListener("htmx:afterSwap"' in js
+    # Only live rows of a known branch: scheduled ones have no bus to show
+    assert ".arrival:has(.tag-realtime):not(:has(.unsure))" in js
+    assert "/vehicles?line=" in js
+    assert "/lines/${line}/geojson" in js
+    # Back to the list takes them off
+    assert "if (detailEl.hidden) showLines([]);" in js
+    # Each path in its line's color, with arrows of that color
+    assert '["coalesce", ["get", "color"], PATH]' in js
+    assert '"icon-image": ["get", "arrow"]' in js
+
+
 def test_static_serves_the_stops_map_script(client):
     response = client.get("/static/stops_map.js")
 
