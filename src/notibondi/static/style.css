@@ -958,7 +958,6 @@ label[for="search"] {
   top: calc(0.75rem + env(safe-area-inset-top));
   left: 0.75rem;
   right: 0.75rem;
-  flex-wrap: nowrap;
   margin: 0;
   padding: 0.35rem;
   background: var(--surface);
@@ -966,13 +965,18 @@ label[for="search"] {
   box-shadow: var(--shadow-float);
 }
 
+/* One line; with the phone's text at 200 % the button goes under the
+   box, which would be too short to read what you type. The box takes
+   (almost) all the room left; the button grows only alone on its line */
 .map-search input {
+  flex: 999 1 12rem;
   border: none;
   border-radius: var(--radius-s);
   background: var(--bg);
 }
 
 .map-search button {
+  flex: 1 0 auto;
   color: var(--surface);
   background: var(--blue);
   border: none;
@@ -1118,6 +1122,7 @@ label[for="search"] {
 }
 
 .line-chip.big {
+  flex-shrink: 0; /* with big text the ends wrap, the chip keeps its size */
   min-width: 3.5rem;
   min-height: 3.5rem;
   font-size: 1.4rem;

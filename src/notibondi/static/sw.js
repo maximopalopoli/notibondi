@@ -11,7 +11,7 @@
 //   another site, and Range requests (Protomaps) can't go in the Cache API.
 
 // Change it to drop every cache, for example if the offline page changes
-const CACHE = "notibondi-v1";
+const CACHE = "notibondi-v2";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {

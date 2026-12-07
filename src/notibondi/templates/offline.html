@@ -1,6 +1,8 @@
 <!doctype html>
 {# Not based on base.html: the service worker saves only this page, so it
-   can't depend on style.css or the scripts being in the cache too #}
+   can't depend on style.css, the fonts or the scripts being in the cache
+   too. The colors are the ones of style.css, copied; the font is Nunito
+   only if the phone has it, else the system one #}
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -9,25 +11,67 @@
   <title>Sin conexión · notibondi</title>
   <style>
     body {
-      font-family: system-ui, sans-serif;
+      font-family: "Nunito", system-ui, sans-serif;
+      font-weight: 700;
+      color: #14213d;
+      background: #f4f7ff;
       max-width: 40rem;
       margin: 0 auto;
       padding: 1rem;
     }
     .brand {
       font-size: 1.5rem;
-      font-weight: bold;
+      font-weight: 900;
+      margin: 0 0 1.5rem;
     }
+    main {
+      background: #fff;
+      border-radius: 28px;
+      padding: 1.5rem;
+      text-align: center;
+    }
+    svg {
+      width: 4rem;
+      height: 4rem;
+    }
+    h1 {
+      font-weight: 900;
+      margin: 0.5rem 0;
+    }
+    p {
+      color: #475569;
+      line-height: 1.4;
+    }
+    /* A link that looks like the app's buttons: a pill, as tall as a
+       finger */
     a {
-      display: inline-block;
-      padding: 0.75rem 0;
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.75rem;
+      padding: 0 1.5rem;
+      border-radius: 999px;
+      background: #1a56c4;
+      color: #fff;
+      font-weight: 800;
+      text-decoration: none;
+    }
+    a:hover {
+      background: #123f91;
+    }
+    a:focus-visible {
+      outline: 3px solid #14213d;
+      outline-offset: 2px;
     }
   </style>
 </head>
 <body>
   <p class="brand">notibondi</p>
-  <h1>Sin conexión</h1>
-  <p>Sin internet no podemos saber cuándo llega tu colectivo. Revisá tu conexión y probá de nuevo.</p>
-  <a href="/">Probar de nuevo</a>
+  <main>
+    {# The app's icon, drawn here: no file to load #}
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#e6ecf8"/><path fill="#1a56c4" d="M8.5 15.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm7 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM6 8a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 8v8h-1.1a2.5 2.5 0 0 0-2.8 0H9.9a2.5 2.5 0 0 0-2.8 0H6zm1.5.5v3h4v-3zm5 0v3h4v-3z"/></svg>
+    <h1>Sin conexión</h1>
+    <p>Sin internet no podemos saber cuándo llega tu colectivo. Revisá tu conexión y probá de nuevo.</p>
+    <a href="/">Probar de nuevo</a>
+  </main>
 </body>
 </html>

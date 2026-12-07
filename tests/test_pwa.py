@@ -122,3 +122,38 @@ def test_offline_page_needs_no_other_file():
 
     assert "/static/" not in html
     assert "<script" not in html
+
+
+def css_colors() -> dict[str, str]:
+    """The colors style.css names in :root, like {"--blue": "#1a56c4"}."""
+    css = (STATIC / "style.css").read_text()
+    return dict(re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{3,6});", css))
+
+
+def test_offline_page_uses_only_the_apps_colors():
+    # Copied by hand (it can't load style.css): they must not drift away
+    html = client.get("/offline").text
+    used = set(re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", html))
+
+    assert used, "no colors found"
+    assert used <= set(css_colors().values())
+
+
+def test_offline_page_is_styled_like_the_app():
+    html = client.get("/offline").text
+
+    assert "Nunito" in html
+    assert css_colors()["--bg"] in html
+    assert "Probar de nuevo" in html
+
+
+# The icons, drawn by scripts/draw_icons.py
+
+
+def test_icons_and_theme_color_use_the_apps_blue():
+    blue = css_colors()["--blue"]
+    script = (BASE_DIR.parent.parent / "scripts" / "draw_icons.py").read_text()
+
+    assert f'BLUE, WHITE = "{blue}"' in script
+    assert f'fill="{blue}"' in (BASE_DIR.parent.parent / "art" / "icon.svg").read_text()
+    assert manifest()["theme_color"] == blue

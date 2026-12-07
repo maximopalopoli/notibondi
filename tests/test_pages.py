@@ -250,3 +250,12 @@ def test_docs_can_be_turned_off():
     bare = TestClient(FastAPI(**docs_urls(False)))
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert bare.get(path).status_code == 404
+
+
+def test_every_page_has_one_main_landmark(with_db):
+    # Screen readers jump to it; Lighthouse asks for it
+    for url in PAGES:
+        html = with_db.get(url).text
+
+        assert html.count("<main>") == 1, url
+        assert html.index("</header>") < html.index("<main>"), url

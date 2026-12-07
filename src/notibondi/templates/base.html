@@ -46,7 +46,10 @@
       {%- endfor %}
     </nav>
   </header>
+  {# The landmark screen readers jump to, past the header and its links #}
+  <main>
   {% block content %}{% endblock %}
+  </main>
   {# A stop's panel, over any page. /stops/{id} comes with it open #}
   <aside id="detail" class="detail" aria-labelledby="detail-title"{% if not detail_stop %} hidden{% endif %}>
     {%- if detail_stop %}{% include "partials/stop_detail.html" %}{% endif -%}

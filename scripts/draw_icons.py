@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "art"
 STATIC = ROOT / "src" / "notibondi" / "static"
 
-BLUE, WHITE = "#1a73e8", "#ffffff"
+# The --blue of style.css (white on it: 6.6:1)
+BLUE, WHITE = "#1a56c4", "#ffffff"
 
 
 # ---------- The app icon: a colectivo from the side ----------
