@@ -12,6 +12,9 @@ TRANSFER_RADIUS_M = 250
 # in a straight line (walk.py turns it into minutes: 500 m -> 9 min). On the
 # 2026-12-08 feed a stop has a median of 29 stops within 500 m, at most 164
 MAX_WALK_M = 500
+# Score of a trip, in "minutes that feel like": a minute walking feels like
+# two on the bus
+WALK_WEIGHT = 2.0
 
 
 class Settings(BaseSettings):

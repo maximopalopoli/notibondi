@@ -509,6 +509,64 @@ def test_import_twice_does_not_duplicate_stop_transfers(db_engine, gtfs_zip):
         conn.rollback()
 
 
+def test_import_builds_route_offsets_per_service(db_engine, gtfs_zip):
+    # 152A to Olivos runs services 1, 2 and 9 (9 with a 2-stop trip), to La
+    # Boca only 9; 505R3 service 1 (its "1-35" trip is service 1 too)
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+
+        groups = conn.execute(
+            text("""
+                SELECT route_id, direction_id, service_id, count(*)
+                FROM route_offsets
+                GROUP BY 1, 2, 3
+                ORDER BY 1, 2, 3
+            """)
+        ).all()
+
+        assert [tuple(g) for g in groups] == [
+            ("1001", 0, "1", 3),
+            ("1001", 0, "2", 3),
+            ("1001", 0, "9", 2),
+            ("1001", 1, "9", 3),
+            ("4167", 0, "1", 2),
+        ]
+        conn.rollback()
+
+
+def test_import_counts_route_offsets_from_the_start_of_the_trip(db_engine, gtfs_zip):
+    # Trip 1-1: 07:58, 08:05, 08:20
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+
+        offsets = conn.execute(
+            text("""
+                SELECT stop_sequence, stop_id, offset_s, trip_id
+                FROM route_offsets
+                WHERE route_id = '1001' AND direction_id = 0 AND service_id = '1'
+                ORDER BY stop_sequence
+            """)
+        ).all()
+
+        assert [tuple(o) for o in offsets] == [
+            (1, "205696", 0, "1-1"),
+            (2, "6490106165", 420, "1-1"),
+            (3, "204229", 1320, "1-1"),
+        ]
+        conn.rollback()
+
+
+def test_import_twice_does_not_duplicate_route_offsets(db_engine, gtfs_zip):
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+        import_gtfs(conn, gtfs_zip)
+
+        count = conn.execute(text("SELECT count(*) FROM route_offsets")).scalar()
+
+        assert count == 13
+        conn.rollback()
+
+
 def test_import_merges_dashed_services_into_their_base_one(db_engine, gtfs_zip):
     # "1-35" repeats two dates of "1": stored as "1", and only once each
     with db_engine.connect() as conn:

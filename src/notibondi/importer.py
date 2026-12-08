@@ -301,6 +301,49 @@ def build_stop_transfers(conn: Connection) -> None:
     )
 
 
+def build_route_offsets(conn: Connection) -> None:
+    """When each stop comes, counted from the start of the trip, per route,
+    direction and service: the planner's ride times.
+
+    The schedule doesn't change with the hour (on the 2026-12-08 feed, every
+    trip of a route, direction and service lasts the same, within 2
+    minutes), but it does with the type of day: the 108 to Retiro takes 107
+    min on weekdays and 80 on weekends, and 10% of the routes are 23% or
+    more slower on weekdays. So one trip per service, the one with most
+    stops (lowest trip_id on a tie), like build_route_stops does per route.
+    """
+    conn.execute(
+        text("""
+            INSERT INTO route_offsets
+                (route_id, direction_id, service_id, stop_sequence, stop_id, offset_s, trip_id)
+            WITH counts AS (
+                SELECT trip_id, count(*) AS n
+                FROM stop_times
+                GROUP BY trip_id
+            ),
+            representatives AS (
+                SELECT DISTINCT ON (t.route_id, t.direction_id, t.service_id)
+                    t.route_id, t.direction_id, t.service_id, t.trip_id
+                FROM trips t
+                JOIN counts c ON c.trip_id = t.trip_id
+                ORDER BY t.route_id, t.direction_id, t.service_id, c.n DESC, t.trip_id
+            ),
+            times AS (
+                SELECT r.route_id, r.direction_id, r.service_id, r.trip_id,
+                    st.stop_sequence, st.stop_id,
+                    split_part(st.arrival_time, ':', 1)::int * 3600
+                        + split_part(st.arrival_time, ':', 2)::int * 60
+                        + split_part(st.arrival_time, ':', 3)::int AS seconds
+                FROM representatives r
+                JOIN stop_times st ON st.trip_id = r.trip_id
+            )
+            SELECT route_id, direction_id, service_id, stop_sequence, stop_id,
+                seconds - min(seconds) OVER (PARTITION BY trip_id), trip_id
+            FROM times
+        """)
+    )
+
+
 def import_gtfs(conn: Connection, zip_path: Path) -> None:
     """Load the GTFS zip into the database. The caller owns the transaction."""
 
@@ -308,7 +351,7 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
 
     conn.execute(
         text(
-            "TRUNCATE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops, stop_transfers"
+            "TRUNCATE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops, stop_transfers, route_offsets"
         )
     )
 
@@ -320,6 +363,7 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
         build_stop_routes(conn)
         build_route_stops(conn)
         build_stop_transfers(conn)
+        build_route_offsets(conn)
         load_calendar_dates(conn, zf)
         check_holiday_service(conn)
         load_shapes(conn, zf)
@@ -337,7 +381,7 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
 
     conn.execute(
         text(
-            "ANALYZE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops, stop_transfers"
+            "ANALYZE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops, stop_transfers, route_offsets"
         )
     )
 
