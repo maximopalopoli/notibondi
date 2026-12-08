@@ -433,6 +433,82 @@ def test_import_twice_does_not_duplicate_route_stops(db_engine, gtfs_zip):
         conn.rollback()
 
 
+def transfers_from(conn, stop_id):
+    rows = conn.execute(
+        text("""
+            SELECT to_stop_id, distance_m
+            FROM stop_transfers
+            WHERE from_stop_id = :stop_id
+            ORDER BY distance_m, to_stop_id
+        """),
+        {"stop_id": stop_id},
+    ).all()
+    return [tuple(r) for r in rows]
+
+
+def test_import_pairs_close_stops_both_ways(db_engine, gtfs_zip):
+    # Plaza Italia and Sarmiento 2601: 0.00135° of latitude, ~150 m
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+
+        from_italia = dict(transfers_from(conn, "6490106165"))
+        from_sarmiento = dict(transfers_from(conn, "205696"))
+
+        assert from_italia["205696"] == pytest.approx(150, abs=2)
+        assert from_sarmiento["6490106165"] == from_italia["205696"]
+        conn.rollback()
+
+
+def test_import_pairs_each_stop_with_itself(db_engine, gtfs_zip):
+    # Changing buses at the same stop is one more row for the planner
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+
+        assert transfers_from(conn, "6490106165")[0] == ("6490106165", 0)
+        conn.rollback()
+
+
+def test_import_does_not_pair_stops_past_the_radius(db_engine, gtfs_zip):
+    # Eva Perón is 0.0033° of longitude east of Plaza Italia, ~300 m (> 250),
+    # and Hipólito Yrigoyen ~2 km south
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+
+        near_italia = [to for to, _ in transfers_from(conn, "6490106165")]
+
+        assert "691100952" not in near_italia
+        assert "204229" not in near_italia
+        conn.rollback()
+
+
+def test_import_leaves_stops_without_lines_out_of_transfers(db_engine, gtfs_zip):
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+
+        count = conn.execute(
+            text("""
+                SELECT count(*) FROM stop_transfers
+                WHERE '999001' IN (from_stop_id, to_stop_id)
+            """)
+        ).scalar()
+
+        assert count == 0
+        conn.rollback()
+
+
+def test_import_twice_does_not_duplicate_stop_transfers(db_engine, gtfs_zip):
+    # Without the TRUNCATE the second import would hit the primary key
+    with db_engine.connect() as conn:
+        import_gtfs(conn, gtfs_zip)
+        import_gtfs(conn, gtfs_zip)
+
+        # 4 stops with lines, each with itself, plus Italia <-> Sarmiento
+        count = conn.execute(text("SELECT count(*) FROM stop_transfers")).scalar()
+
+        assert count == 6
+        conn.rollback()
+
+
 def test_import_merges_dashed_services_into_their_base_one(db_engine, gtfs_zip):
     # "1-35" repeats two dates of "1": stored as "1", and only once each
     with db_engine.connect() as conn:

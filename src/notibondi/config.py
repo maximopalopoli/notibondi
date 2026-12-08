@@ -4,6 +4,11 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Trip planner. Stops this close are paired in stop_transfers during the
+# import, so changing it needs a new `make import`. On the 2026-12-08 feed:
+# 150 m -> 251k pairs, 250 m -> 479k (median 10 per stop, max 89), 400 m -> 953k
+TRANSFER_RADIUS_M = 250
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sqlalchemy import Connection, text
 
+from notibondi.config import TRANSFER_RADIUS_M
 from notibondi.db import get_admin_engine, without_timeout
 from notibondi.schedules import HOLIDAY_SERVICE
 
@@ -276,6 +277,30 @@ def build_route_stops(conn: Connection) -> None:
     )
 
 
+def build_stop_transfers(conn: Connection) -> None:
+    """Pairs of stops close enough to walk between, to change buses.
+
+    Both A -> B and B -> A are stored, so the planner only looks up
+    from_stop_id. Each stop is also paired with itself (0 m): changing buses
+    at the same stop is one more row, not a special case. Stops without
+    lines are left out, since nobody changes buses there. Distances are in
+    a straight line; the planner turns them into walking minutes.
+    """
+    conn.execute(
+        text("""
+            INSERT INTO stop_transfers (from_stop_id, to_stop_id, distance_m)
+            -- stops joined directly (not through a CTE used twice, which
+            -- Postgres would materialize) so ST_DWithin uses stops_geom_idx
+            SELECT a.stop_id, b.stop_id, ROUND(ST_Distance(a.geom, b.geom))
+            FROM stops a
+            JOIN stops b ON ST_DWithin(a.geom, b.geom, :radius)
+            WHERE EXISTS (SELECT 1 FROM stop_routes r WHERE r.stop_id = a.stop_id)
+              AND EXISTS (SELECT 1 FROM stop_routes r WHERE r.stop_id = b.stop_id)
+        """),
+        {"radius": TRANSFER_RADIUS_M},
+    )
+
+
 def import_gtfs(conn: Connection, zip_path: Path) -> None:
     """Load the GTFS zip into the database. The caller owns the transaction."""
 
@@ -283,7 +308,7 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
 
     conn.execute(
         text(
-            "TRUNCATE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops"
+            "TRUNCATE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops, stop_transfers"
         )
     )
 
@@ -294,6 +319,7 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
         load_stop_times(conn, zf)
         build_stop_routes(conn)
         build_route_stops(conn)
+        build_stop_transfers(conn)
         load_calendar_dates(conn, zf)
         check_holiday_service(conn)
         load_shapes(conn, zf)
@@ -311,7 +337,7 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
 
     conn.execute(
         text(
-            "ANALYZE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops"
+            "ANALYZE stops, routes, trips, stop_times, stop_routes, calendar_dates, shapes, route_stops, stop_transfers"
         )
     )
 
