@@ -9,7 +9,7 @@ from notibondi.main import BASE_DIR, app, templates, tiles_files
 from notibondi.tiles import TILES_PREFIX, TilesUrl, newest_tiles
 
 STATIC = BASE_DIR / "static"
-MAP_PAGES = ["/stops", "/routes", "/routes/1001"]
+MAP_PAGES = ["/stops", "/trips", "/routes", "/routes/1001"]
 
 plain_client = TestClient(app)
 
@@ -116,13 +116,17 @@ def test_map_pages_load_the_basemap_before_their_map(client, page):
     html = client.get(page).text
     order = ["maplibre-gl.js", "pmtiles.js", "basemaps.js", "basemap.js"]
     positions = [html.index(f"/static/{name}?v=") for name in order]
-    [page_script] = re.findall(r"/static/(lines_map|stops_map|route)\.js\?v=", html)
+    [page_script] = re.findall(
+        r"/static/(lines_map|stops_map|route|trips)\.js\?v=", html
+    )
 
     assert positions == sorted(positions)
     assert positions[-1] < html.index(f"/static/{page_script}.js?v=")
 
 
-@pytest.mark.parametrize("script", ["lines_map.js", "stops_map.js", "route.js"])
+@pytest.mark.parametrize(
+    "script", ["lines_map.js", "stops_map.js", "route.js", "trips.js"]
+)
 def test_every_map_takes_its_style_from_basemap_js(script):
     js = (STATIC / script).read_text()
 

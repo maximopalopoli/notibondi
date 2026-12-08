@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{# Like the stops page: the map fills the screen, the options go in the sheet #}
+{% block layout %}map-page full-map trip-page{% endblock %}
+
+{% block scripts %}
+{% include "partials/map_scripts.html" %}
+<script src="{{ static_url('route_layers.js') }}" defer></script>
+<script src="{{ static_url('sheet.js') }}" defer></script>
+<script src="{{ static_url('trips.js') }}" defer></script>
+{% endblock %}
+
+{% block title %}¿A dónde vas? · notibondi{% endblock %}
+
+{% block content %}
+{# Behind everything. Hidden only if it can't be drawn (no WebGL) #}
+<div id="trips-map"></div>
+
+{# A form, not hx-trigger="input": Nominatim's policy forbids searching
+   while typing. "Desde" empty is your location: trips.js fills lat and
+   lon, disabled until then so an empty one isn't sent #}
+<form id="trip-form" class="map-search trip-search"
+      hx-get="/partials/trips"
+      hx-target="#trips"
+      hx-sync="this:replace">
+  <label for="trip-from">Desde</label>
+  <input type="search" id="trip-from" name="from" value="{{ from_q }}" maxlength="200"
+         placeholder="Tu ubicación" autocomplete="street-address">
+  <label for="trip-to">Hasta</label>
+  <input type="search" id="trip-to" name="to" value="{{ to }}" maxlength="200" required
+         placeholder="Ej: Av. Corrientes 1200" autocomplete="street-address"
+         enterkeyhint="search">
+  <input type="hidden" id="trip-lat" name="lat" disabled>
+  <input type="hidden" id="trip-lon" name="lon" disabled>
+  <button type="submit">Buscar</button>
+</form>
+
+<section id="sheet" class="sheet" data-height="half" data-map="trips-map"
+         aria-labelledby="sheet-title">
+  <button type="button" class="handle" aria-controls="sheet"
+          aria-label="Agrandar la lista"></button>
+  <h1 id="sheet-title">¿A dónde vas?</h1>
+  <div id="trips">
+    <p class="note">Escribí a dónde vas y te mostramos cómo llegar con uno o
+      dos colectivos, desde tu ubicación o desde la dirección que pongas.</p>
+  </div>
+</section>
+{% endblock %}

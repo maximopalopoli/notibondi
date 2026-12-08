@@ -1274,3 +1274,163 @@ label[for="search"] {
   color: var(--text-2);
   background: var(--muted-bg);
 }
+
+/* The trip planner (trips.html). The form: "Desde" and "Hasta" each on its
+   line with a short label, the button under them on the right */
+.full-map #trips-map {
+  position: fixed;
+  z-index: 0;
+  inset: 0 0 calc(var(--tabs-h) + env(safe-area-inset-bottom));
+}
+
+.trip-search {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.trip-search label {
+  padding-left: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+
+.trip-search button {
+  grid-column: 2;
+  justify-self: end;
+  min-height: 2.5rem;
+  padding: 0 1.25rem;
+}
+
+/* Full, the sheet leaves the taller form in sight */
+.trip-page .sheet[data-height="full"] {
+  --sheet-h: calc(100dvh - var(--tabs-h) - env(safe-area-inset-bottom) - 10rem);
+}
+
+.trips {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.trip {
+  margin: 0 0 0.75rem;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.trip:has(> .trip-show[aria-pressed="true"]) {
+  border-color: var(--blue);
+}
+
+/* The card: the whole of it is the button that draws it on the map */
+.trip-show {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.trip-show:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.trip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.trip-label {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text-2);
+}
+
+.trip-label.best {
+  color: var(--blue);
+}
+
+.trip-total strong {
+  font-size: 1.6rem;
+  font-weight: 900;
+}
+
+.trip-legs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.trip-legs .sep {
+  color: var(--text-2);
+}
+
+.walk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  font-size: 0.9rem;
+  color: var(--text-2);
+}
+
+.walk-chip svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: currentColor;
+}
+
+/* "Salí en N min": what you came for, in a box */
+.trip-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+}
+
+.trip-go {
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+
+.trip-meta {
+  font-size: 0.9rem;
+  color: var(--text-2);
+}
+
+/* The steps, under the card */
+.trip-steps {
+  margin: 0;
+  padding: 0 1rem 0.75rem 2.25rem;
+  font-size: 0.95rem;
+}
+
+.trip-steps li {
+  margin: 0 0 0.35rem;
+}
+
+.trip-steps .open-detail {
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  .full-map #trips-map {
+    inset: 5rem 0 0 24rem;
+  }
+}

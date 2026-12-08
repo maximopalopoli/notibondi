@@ -14,6 +14,7 @@ from notibondi.main import app, get_live
 from notibondi.worker import LiveFeed
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "gtfs-mini"
+PLANNER_DIR = Path(__file__).parent / "fixtures" / "gtfs-planner"
 
 
 @pytest.fixture(scope="session")
@@ -70,6 +71,17 @@ def gtfs_zip(tmp_path_factory):
 def conn(db_engine, gtfs_loaded):
     with db_engine.connect() as conn:
         yield conn
+
+
+@pytest.fixture
+def planner_conn(db_engine, gtfs_loaded, tmp_path):
+    """The planner's GTFS (test_planner.py says what's in it) loaded in a
+    transaction, rolled back after: the other tests keep the mini GTFS."""
+    zip_path = shutil.make_archive(str(tmp_path / "gtfs-planner"), "zip", PLANNER_DIR)
+    with db_engine.connect() as conn:
+        import_gtfs(conn, zip_path)
+        yield conn
+        conn.rollback()
 
 
 @pytest.fixture

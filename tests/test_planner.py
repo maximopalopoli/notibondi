@@ -1,9 +1,3 @@
-import shutil
-from pathlib import Path
-
-import pytest
-
-from notibondi.importer import import_gtfs
 from notibondi.planner import (
     Access,
     Leg,
@@ -174,18 +168,7 @@ def test_one_bus_without_stops_at_one_end_is_empty(conn):
 # hourly, 40A HUB -> B3 only at 11:00, and 10B, a branch of the 10, HUB ->
 # B3. Elsewhere, C1 -> C2 in 10 min: 50A every 10 min, 60A every 30
 
-PLANNER_DIR = Path(__file__).parent / "fixtures" / "gtfs-planner"
-
-
-@pytest.fixture
-def planner_conn(db_engine, gtfs_loaded, tmp_path):
-    """The planner GTFS loaded in a transaction, rolled back after: the
-    other tests keep the mini GTFS."""
-    zip_path = shutil.make_archive(str(tmp_path / "gtfs-planner"), "zip", PLANNER_DIR)
-    with db_engine.connect() as conn:
-        import_gtfs(conn, zip_path)
-        yield conn
-        conn.rollback()
+# (planner_conn, in conftest.py)
 
 
 def at(hhmm: str) -> int:

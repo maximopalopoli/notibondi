@@ -39,7 +39,7 @@
     <nav class="tabs" aria-label="Secciones">
       {%- set path = request.url.path %}
       {%- for href, text, icon, section in [
-            ("/", "Inicio", "M4 11 12 4l8 7v9h-5v-6H9v6H4z", ["/favorites"]),
+            ("/", "Inicio", "M4 11 12 4l8 7v9h-5v-6H9v6H4z", ["/favorites", "/trips"]),
             ("/stops", "Paradas cercanas", "M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 4.5A2.5 2.5 0 1 1 12 11.5 2.5 2.5 0 0 1 12 6.5z", ["/stops/"]),
             ("/routes", "Líneas", "M6 3h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2v2h-3v-2H9v2H6v-2a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 3v5h12V6zM6 14.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zm9 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z", ["/routes/"]),
           ] %}

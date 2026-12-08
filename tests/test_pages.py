@@ -138,7 +138,7 @@ def test_stops_page_has_search_input_wired_to_the_partial():
 
 # The sections, on every page: a bar at the bottom on a phone
 
-PAGES = ["/", "/favorites", "/stops", "/routes"]
+PAGES = ["/", "/favorites", "/trips", "/stops", "/routes"]
 
 
 def tabs_of(html: str) -> str:

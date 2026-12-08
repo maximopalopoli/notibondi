@@ -137,7 +137,7 @@ def test_the_home_page_has_its_sections(client):
     html = client.get("/").text
 
     assert '<p class="greeting" id="greeting">¡Hola!</p>' in html
-    assert '<a class="where" href="/stops">' in html
+    assert '<a class="where" href="/trips">' in html
     assert '<div id="shortcuts">' in html
     assert '<div id="closest">' in html
     assert '<div id="favorite-line" data-hide-empty>' in html

@@ -20,11 +20,12 @@ from sqlalchemy.exc import OperationalError
 from starlette.concurrency import run_in_threadpool
 
 from notibondi.arrival_rows import group_rows
-from notibondi.config import get_settings
+from notibondi.config import MAX_WALK_M, get_settings
 from notibondi.db import Conn, DbEngine, database_ok, db_error_reason, get_engine
 from notibondi.fixtures import load_fixtures
-from notibondi.geocode import GeocodeBusy, GeocodeError, Geocoder
+from notibondi.geocode import GeocodeBusy, GeocodeError, Geocoder, Place
 from notibondi.line_colors import chip_class, number_chips
+from notibondi.planner import plan, stop_place, stops_near
 from notibondi.realtime import (
     line_number,
     load_directions_by_stop,
@@ -54,7 +55,13 @@ from notibondi.routes import (
     search_routes,
     trip_ends,
 )
-from notibondi.schedules import Arrival, next_arrivals, now
+from notibondi.schedules import (
+    BUENOS_AIRES,
+    Arrival,
+    next_arrivals,
+    now,
+    service_for,
+)
 from notibondi.static_url import StaticUrl
 from notibondi.stops import (
     MAX_FAVORITE_LINES,
@@ -75,6 +82,15 @@ from notibondi.stops import (
     stop_lines,
 )
 from notibondi.tiles import TILES_DIR, TILES_PREFIX, OptionalStaticFiles, TilesUrl
+from notibondi.trips import (
+    TripOption,
+    arrival_min,
+    arrive_at,
+    bus_paths,
+    distance_m,
+    first_bus,
+    option_geojson,
+)
 from notibondi.walk import leave_in, walk_minutes
 from notibondi.worker import (
     Health,
@@ -554,6 +570,26 @@ def message(text: str) -> HTMLResponse:
     return HTMLResponse(f'<p class="error" role="alert">{escape(text)}</p>')
 
 
+async def geocode(
+    geocoder: Geocoder, q: str, not_found: str = "No encontramos esa dirección."
+) -> Place | HTMLResponse:
+    """The place of an address, or the message to show instead."""
+    try:
+        place = await geocoder.search(q)
+    except GeocodeBusy as e:
+        # Expected under a flood: one line, not a traceback per request
+        logging.getLogger(__name__).warning("geocode busy, search refused: %s", e)
+        return message("No pudimos buscar la dirección. Probá de nuevo en un rato.")
+    except GeocodeError:
+        logging.getLogger(__name__).warning("geocode failed", exc_info=True)
+        return message("No pudimos buscar la dirección. Probá de nuevo en un rato.")
+    if place is None:
+        return message(
+            f"{not_found} Probá con calle y altura, por ejemplo Triunvirato 3424."
+        )
+    return place
+
+
 @app.get(
     "/partials/stops/address", response_class=HTMLResponse, include_in_schema=False
 )
@@ -571,20 +607,9 @@ async def address_stops_partial(
     q = q.strip()
     if len(q) < 3:
         return message("Escribí una dirección, por ejemplo Triunvirato 3424.")
-    try:
-        place = await geocoder.search(q)
-    except GeocodeBusy as e:
-        # Expected under a flood: one line, not a traceback per request
-        logging.getLogger(__name__).warning("geocode busy, search refused: %s", e)
-        return message("No pudimos buscar la dirección. Probá de nuevo en un rato.")
-    except GeocodeError:
-        logging.getLogger(__name__).warning("geocode failed", exc_info=True)
-        return message("No pudimos buscar la dirección. Probá de nuevo en un rato.")
-    if place is None:
-        return message(
-            "No encontramos esa dirección. Probá con calle y altura, "
-            "por ejemplo Triunvirato 3424."
-        )
+    place = await geocode(geocoder, q)
+    if isinstance(place, HTMLResponse):
+        return place
 
     def stops_near_place():
         with engine.connect() as conn:
@@ -900,4 +925,150 @@ def route_direction_partial(
         request,
         "partials/route_direction.html",
         direction_panel(conn, live, route, direction, at),
+    )
+
+
+# The trip planner (planner.py, trips.py)
+
+
+@dataclass
+class Trips:
+    origin: Place
+    destination: Place
+    options: list[TripOption]
+    # The ends are within walking distance: how long it is on foot
+    walk_min: int | None
+    # Which end has no stop within MAX_WALK_M: "origin", "destination" or None
+    no_stops: str | None
+
+
+def find_trips(
+    conn: Connection, live: LiveFeed, origin: Place, destination: Place, at: datetime
+) -> Trips:
+    """The planner's options for leaving now, each with its first bus (the
+    stop's own arrivals: "salí en" says what the stop's panel says), when
+    you get there and its GeoJSON."""
+    distance = distance_m(origin, destination)
+    walk_min = walk_minutes(distance) if distance <= MAX_WALK_M else None
+    origins = stops_near(conn, origin.lat, origin.lon)
+    destinations = stops_near(conn, destination.lat, destination.lon)
+    no_stops = None if origins else "origin"
+    if no_stops is None and not destinations:
+        no_stops = "destination"
+    at = at.astimezone(BUENOS_AIRES)
+    service = service_for(conn, at.date())
+    if no_stops or service is None:
+        return Trips(origin, destination, [], walk_min, no_stops)
+
+    start_s = at.hour * 3600 + at.minute * 60 + at.second
+    # Like the stop's arrivals: without a fresh feed, only the schedule
+    index = None if feed_health(live).status == "degraded" else live.index
+    planned = plan(conn, origins, destinations, service, start_s, index, at.timestamp())
+    paths = iter(bus_paths(conn, [leg.ride for o in planned for leg in o.legs]))
+    options = []
+    for o in planned:
+        ride = o.legs[0].ride
+        bus, leave = first_bus(
+            arrivals_for(conn, live, ride.board.stop_id, at, ride.line), ride
+        )
+        options.append(
+            TripOption(
+                **o.model_dump(),
+                first_bus=bus,
+                leave_in_min=leave,
+                arrive_at=arrive_at(at, arrival_min(o, bus)),
+                geojson=option_geojson(
+                    origin, destination, o, [next(paths) for _ in o.legs]
+                ),
+            )
+        )
+    return Trips(origin, destination, options, walk_min, None)
+
+
+@app.get("/api/v1/trips", response_model=list[TripOption])
+def trips_api(
+    conn: Conn,
+    live: Live,
+    at: Now,
+    from_lat: Lat,
+    from_lon: Lon,
+    to_lat: OptLat = None,
+    to_lon: OptLon = None,
+    to_stop: Annotated[str | None, Query(max_length=50)] = None,
+):
+    """From a point to a point (to_lat, to_lon) or to a stop (to_stop), with
+    one bus or two, leaving now: the best, the fastest and the one with
+    least walking. Points, not addresses: geocode them first. The query
+    string never reaches the logs (DropQueryString)."""
+    if to_stop is not None:
+        destination = stop_place(conn, to_stop)
+        if destination is None:
+            raise HTTPException(status_code=404, detail="Stop not found")
+    elif to_lat is not None and to_lon is not None:
+        destination = Place(lat=to_lat, lon=to_lon, label="")
+    else:
+        raise HTTPException(
+            status_code=422, detail="Give to_lat and to_lon, or to_stop"
+        )
+    origin = Place(lat=from_lat, lon=from_lon, label="")
+    return find_trips(conn, live, origin, destination, at).options
+
+
+TripQ = Annotated[str, Query(max_length=200)]
+
+
+@app.get("/trips", response_class=HTMLResponse, include_in_schema=False)
+def trips_page(
+    request: Request,
+    to: TripQ = "",
+    from_q: Annotated[str, Query(alias="from", max_length=200)] = "",
+):
+    """ "¿A dónde vas?": the form, the options in the sheet and the map.
+    With ?to (and ?from), the form comes filled and trips.js searches."""
+    return templates.TemplateResponse(
+        request, "trips.html", {"to": to.strip(), "from_q": from_q.strip()}
+    )
+
+
+@app.get("/partials/trips", response_class=HTMLResponse, include_in_schema=False)
+async def trips_partial(
+    request: Request,
+    engine: DbEngine,
+    geocoder: GeocoderDep,
+    live: Live,
+    at: Now,
+    to: TripQ = "",
+    from_q: Annotated[str, Query(alias="from", max_length=200)] = "",
+    lat: OptLat = None,
+    lon: OptLon = None,
+):
+    """The options from the location (lat, lon) or an address (from) to an
+    address (to). Like address_stops_partial, it takes the engine: no
+    connection held while Nominatim answers."""
+    to, from_q = to.strip(), from_q.strip()
+    if len(to) < 3:
+        return message("Escribí a dónde vas, por ejemplo Av. Corrientes 1200.")
+    if from_q:
+        if len(from_q) < 3:
+            return message("Escribí desde dónde salís, por ejemplo Triunvirato 3424.")
+        origin = await geocode(
+            geocoder, from_q, "No encontramos la dirección de donde salís."
+        )
+        if isinstance(origin, HTMLResponse):
+            return origin
+    elif lat is not None and lon is not None:
+        origin = Place(lat=lat, lon=lon, label="Tu ubicación")
+    else:
+        return message("No sabemos dónde estás: escribí desde dónde salís.")
+    destination = await geocode(geocoder, to, "No encontramos a dónde vas.")
+    if isinstance(destination, HTMLResponse):
+        return destination
+
+    def search():
+        with engine.connect() as conn:
+            return find_trips(conn, live, origin, destination, at)
+
+    trips = await run_in_threadpool(search)
+    return templates.TemplateResponse(
+        request, "partials/trips.html", {"trips": trips, "max_walk_m": MAX_WALK_M}
     )

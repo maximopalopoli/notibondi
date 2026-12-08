@@ -1,0 +1,83 @@
+{# The planner's options (main.py, trips_partial). Each card is a button
+   that draws its trip on the map (trips.js reads data-geojson), with its
+   steps under it #}
+{% set WALK_ICON = "M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5 5 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1c-.3 0-.5.1-.8.1L6 8.3V13h2V9.6z" %}
+{% set LABELS = {"best": "La mejor", "fastest": "Llegás antes", "least_walk": "Menos caminata"} %}
+{% macro walk_chip(minutes) -%}
+<span class="walk-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ WALK_ICON }}"/></svg><span class="visually-hidden">caminás </span>{{ minutes }}<span class="visually-hidden"> min</span></span>
+{%- endmacro %}
+
+<p class="place">De <strong>{{ trips.origin.label }}</strong> a <strong>{{ trips.destination.label }}</strong></p>
+
+{% if trips.walk_min is not none %}
+<p class="note">Queda a {{ trips.walk_min }} min caminando.</p>
+{% endif %}
+
+{% if trips.no_stops == "origin" %}
+<p class="error" role="alert">No hay paradas a menos de {{ max_walk_m }} m de donde salís.</p>
+{% elif trips.no_stops == "destination" %}
+<p class="error" role="alert">No hay paradas a menos de {{ max_walk_m }} m de a dónde vas.</p>
+{% elif not trips.options %}
+<p class="error" role="alert">No encontramos cómo llegar con uno o dos colectivos que pasen en los próximos 90 minutos.</p>
+{% else %}
+<ul class="trips">
+  {% for o in trips.options %}
+  {% set first = o.legs[0].ride %}
+  <li class="trip" data-geojson='{{ o.geojson | tojson }}'>
+    <button type="button" class="trip-show" aria-pressed="false">
+      <span class="trip-head">
+        <span class="trip-label{% if 'best' in o.labels %} best{% endif %}">
+          {%- if o.labels %}{% for label in o.labels %}{{ LABELS[label] }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}Otra forma{% endif -%}
+        </span>
+        <span class="trip-total"><strong>{{ o.total_min }}</strong> min</span>
+      </span>
+      <span class="trip-legs">
+        {%- if first.board.walk_min %}{{ walk_chip(first.board.walk_min) }}<span class="sep" aria-hidden="true">›</span>{% endif %}
+        {%- for leg in o.legs %}
+        {%- if not loop.first and leg.ride.board.walk_min %}{{ walk_chip(leg.ride.board.walk_min) }}<span class="sep" aria-hidden="true">›</span>{% endif %}
+        <strong class="{{ chip_class(leg.ride.line) }}">{{ leg.ride.line }}</strong>
+        {%- if not loop.last or leg.ride.alight.walk_min %}<span class="sep" aria-hidden="true">›</span>{% endif %}
+        {%- endfor %}
+        {%- if o.legs[-1].ride.alight.walk_min %}{{ walk_chip(o.legs[-1].ride.alight.walk_min) }}{% endif -%}
+      </span>
+      <span class="trip-leave">
+        {%- if o.first_bus %}
+        <span class="trip-go">{% if o.leave_in_min > 0 %}Salí en {{ o.leave_in_min }} min{% else %}Salí ahora{% endif %}</span>
+        <span class="when"><span class="tag tag-{{ o.first_bus.source }}">{% if o.first_bus.source == "realtime" %}en vivo{% else %}programado{% endif %}</span> · el {{ first.line }} pasa en {{ o.first_bus.minutes }} min</span>
+        {%- else %}
+        <span class="trip-go">Esperás ~{{ o.legs[0].wait_min }} min</span>
+        <span class="when"><span class="tag tag-scheduled">estimado</span></span>
+        {%- endif -%}
+      </span>
+      <span class="trip-meta">Llegás ~{{ o.arrive_at }} · {% if o.legs | length == 1 %}directo{% else %}1 cambio en {{ o.legs[1].ride.board.stop_name }}{% endif %}</span>
+    </button>
+    <ol class="trip-steps">
+      {%- for leg in o.legs %}
+      {%- set ride = leg.ride %}
+      <li class="step-walk">
+        {%- if loop.first %}
+        Caminá {{ ride.board.walk_min }} min hasta <strong>{{ ride.board.stop_name }}</strong>.
+        <a class="open-detail" href="/stops/{{ ride.board.stop_id }}"
+           data-detail="/partials/stops/{{ ride.board.stop_id }}/detail{{ query_string(distance_m=ride.board.distance_m, line=ride.line) }}">Ver parada ›</a>
+        {%- elif ride.board.stop_id != o.legs[loop.index0 - 1].ride.alight.stop_id %}
+        Caminá {{ [1, ride.board.walk_min] | max }} min hasta <strong>{{ ride.board.stop_name }}</strong>.
+        {%- else %}
+        Cambiá en la misma parada.
+        {%- endif %}
+      </li>
+      <li class="step-bus">
+        <strong class="{{ chip_class(ride.line) }}">{{ ride.line }}</strong>
+        {{ ride.headsign }}: esperás ~{{ leg.wait_min }} min
+        <span class="tag tag-{{ 'realtime' if leg.live else 'scheduled' }}">{% if leg.live %}en vivo{% else %}estimado{% endif %}</span>,
+        viajás {{ ride.ride_min }} min y te bajás en <strong>{{ ride.alight.stop_name }}</strong>.
+      </li>
+      {%- endfor %}
+      {%- if o.legs[-1].ride.alight.walk_min %}
+      <li class="step-walk">Caminá {{ o.legs[-1].ride.alight.walk_min }} min hasta <strong>{{ trips.destination.label }}</strong>.</li>
+      {%- endif %}
+    </ol>
+  </li>
+  {% endfor %}
+</ul>
+<p class="note">Lo que no dice “en vivo” sale del horario, que es de 2019: tomalo como estimado.</p>
+{% endif %}
