@@ -8,6 +8,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # import, so changing it needs a new `make import`. On the 2026-12-08 feed:
 # 150 m -> 251k pairs, 250 m -> 479k (median 10 per stop, max 89), 400 m -> 953k
 TRANSFER_RADIUS_M = 250
+# Farthest stop the planner walks to from the origin or from the destination,
+# in a straight line (walk.py turns it into minutes: 500 m -> 9 min). On the
+# 2026-12-08 feed a stop has a median of 29 stops within 500 m, at most 164
+MAX_WALK_M = 500
 
 
 class Settings(BaseSettings):
