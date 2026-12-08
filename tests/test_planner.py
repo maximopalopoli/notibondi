@@ -1,4 +1,18 @@
-from notibondi.planner import Access, one_bus, stop_place, stops_near
+import shutil
+from pathlib import Path
+
+import pytest
+
+from notibondi.importer import import_gtfs
+from notibondi.planner import (
+    Access,
+    next_buses,
+    one_bus,
+    stop_place,
+    stops_near,
+    two_buses,
+)
+from notibondi.schedules import from_gtfs_time
 
 # Stops of the mini GTFS. Sarmiento 2601 is ~150 m north of Plaza Italia,
 # Eva Perón ~300 m east, Hipólito Yrigoyen ~2 km south
@@ -144,3 +158,113 @@ def test_one_bus_does_not_walk_farther_for_too_little(conn):
 
 def test_one_bus_without_stops_at_one_end_is_empty(conn):
     assert one_bus(conn, [], [access(YRIGOYEN)], "1") == []
+
+
+# two_buses, on a GTFS of its own: stops ~900 m apart along one street,
+# A1 -> A2 -> HUB -> B2 -> B3, and Q ~140 m past HUB. 10A goes A1 -> HUB,
+# 20A HUB -> B3 (and back), 30A Q -> B3 (faster, a later bus), 40A HUB -> B3
+# only at 11:00, and 10B, a branch of the 10, HUB -> B3
+
+PLANNER_DIR = Path(__file__).parent / "fixtures" / "gtfs-planner"
+
+
+@pytest.fixture
+def planner_conn(db_engine, gtfs_loaded, tmp_path):
+    """The planner GTFS loaded in a transaction, rolled back after: the
+    other tests keep the mini GTFS."""
+    zip_path = shutil.make_archive(str(tmp_path / "gtfs-planner"), "zip", PLANNER_DIR)
+    with db_engine.connect() as conn:
+        import_gtfs(conn, zip_path)
+        yield conn
+        conn.rollback()
+
+
+def at(hhmm: str) -> int:
+    return from_gtfs_time(hhmm + ":00")
+
+
+def test_two_buses_gives_both_legs_and_the_change(planner_conn):
+    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+
+    best = trips[0]
+    assert (best.first.line, best.first.headsign) == ("10A", "a Cambio")
+    assert (best.first.board.stop_id, best.first.alight.stop_id) == ("A1", "HUB")
+    assert (best.second.line, best.second.headsign) == ("20A", "a Destino")
+    assert (best.second.board.stop_id, best.second.alight.stop_id) == ("HUB", "B3")
+    assert (best.first.ride_min, best.second.ride_min) == (10, 10)
+    assert best.second.board.stop_name == "CAMBIO 2000"
+
+
+def test_two_buses_times_each_bus_and_the_wait(planner_conn):
+    best = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))[0]
+
+    # 10A at 08:00 gets to HUB at 08:10; 20A comes at 08:15
+    assert (best.first_at_s, best.second_at_s, best.wait_min) == (
+        at("08:00"),
+        at("08:15"),
+        5,
+    )
+    # 10 + 10 minutes on board, 1.5 x 5 waiting, 10 for the change
+    assert best.cost == 10 + 10 + 1.5 * 5 + 10
+
+
+def test_two_buses_counts_the_walk_between_stops(planner_conn):
+    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+
+    # 30A rides 4 minutes, but needs 3 minutes of walking to Q and waits
+    # until 08:20: 10 + 4 + 2 x 3 + 1.5 x 7 + 10, behind the 20A
+    assert [t.second.line for t in trips] == ["20A", "30A"]
+    q = trips[1]
+    assert (q.second.board.stop_id, q.second.board.walk_min, q.wait_min) == ("Q", 3, 7)
+    assert q.cost == 10 + 4 + 2 * 3 + 1.5 * 7 + 10
+
+
+def test_two_buses_leaves_out_a_bus_beyond_the_window(planner_conn):
+    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+
+    # 40A only comes at 11:00, more than 90 minutes after
+    assert "40A" not in [t.second.line for t in trips]
+
+
+def test_two_buses_leaves_out_two_branches_of_one_line(planner_conn):
+    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+
+    # 10B at 08:12 would be the best change, but it's the same line as 10A
+    assert "10B" not in [t.second.line for t in trips]
+
+
+def test_two_buses_waits_for_the_walk_to_the_first_stop(planner_conn):
+    trips = two_buses(
+        planner_conn, [access("A1", walk_min=6)], [access("B3")], "1", at("07:55")
+    )
+
+    # At A1 at 08:01, the 08:00 is gone: the 08:30, then the 20A at 08:45.
+    # The 30A doesn't come to Q again
+    assert [(t.first_at_s, t.second.line, t.second_at_s) for t in trips] == [
+        (at("08:30"), "20A", at("08:45"))
+    ]
+
+
+def test_two_buses_respects_the_direction(planner_conn):
+    # Nothing goes toward A1: 20A goes back to HUB, but 10A only leaves A1
+    assert (
+        two_buses(planner_conn, [access("B3")], [access("A1")], "1", at("07:55")) == []
+    )
+
+
+def test_two_buses_without_stops_at_one_end_is_empty(planner_conn):
+    assert two_buses(planner_conn, [access("A1")], [], "1", at("07:55")) == []
+
+
+def test_next_buses_answers_in_order(planner_conn):
+    asks = [
+        ("HUB", "L2", 0, at("08:10")),
+        ("HUB", "L4", 0, at("08:10")),  # 11:00, beyond the window
+        ("HUB", "L2", 1, at("08:00")),
+    ]
+
+    assert next_buses(planner_conn, asks, "1") == [at("08:15"), None, at("08:10")]
+
+
+def test_next_buses_without_asks_is_empty(planner_conn):
+    assert next_buses(planner_conn, [], "1") == []

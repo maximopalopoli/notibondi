@@ -1,0 +1,9 @@
+route_id,service_id,trip_id,trip_headsign,direction_id,shape_id
+L1,1,T1a,"a Cambio",0,S1
+L1,1,T1b,"a Cambio",0,S1
+L2,1,T2a,"a Destino",0,S2
+L2,1,T2b,"a Destino",0,S2
+L2,1,T2r,"a Cambio",1,S2
+L3,1,T3a,"a Destino",0,S3
+L4,1,T4a,"a Destino",0,S2
+L5,1,T5a,"a Destino",0,S2

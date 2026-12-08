@@ -15,6 +15,13 @@ MAX_WALK_M = 500
 # Score of a trip, in "minutes that feel like": a minute walking feels like
 # two on the bus
 WALK_WEIGHT = 2.0
+# A minute waiting feels worse than one on the bus
+WAIT_WEIGHT = 1.5
+# Each change of bus, in minutes
+TRANSFER_PENALTY = 10
+# Two-bus trips: the best this many by walking and riding alone get timed
+# against the schedule (the wait at the transfer), and those are compared
+TWO_BUS_CANDIDATES = 20
 
 
 class Settings(BaseSettings):

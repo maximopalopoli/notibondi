@@ -1,0 +1,6 @@
+route_id,route_short_name,route_desc
+"L1","10A","Origen - Cambio"
+"L2","20A","Cambio - Destino"
+"L3","30A","Cambio 2150 - Destino"
+"L4","40A","Cambio - Destino, de noche"
+"L5","10B","Cambio - Destino, ramal B"
