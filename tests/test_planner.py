@@ -6,12 +6,20 @@ import pytest
 from notibondi.importer import import_gtfs
 from notibondi.planner import (
     Access,
-    next_buses,
+    Leg,
+    Option,
+    Ride,
+    bus_legs,
+    bus_times,
+    choose,
     one_bus,
+    option,
+    plan,
     stop_place,
     stops_near,
     two_buses,
 )
+from notibondi.realtime import LiveArrival
 from notibondi.schedules import from_gtfs_time
 
 # Stops of the mini GTFS. Sarmiento 2601 is ~150 m north of Plaza Italia,
@@ -160,10 +168,11 @@ def test_one_bus_without_stops_at_one_end_is_empty(conn):
     assert one_bus(conn, [], [access(YRIGOYEN)], "1") == []
 
 
-# two_buses, on a GTFS of its own: stops ~900 m apart along one street,
-# A1 -> A2 -> HUB -> B2 -> B3, and Q ~140 m past HUB. 10A goes A1 -> HUB,
-# 20A HUB -> B3 (and back), 30A Q -> B3 (faster, a later bus), 40A HUB -> B3
-# only at 11:00, and 10B, a branch of the 10, HUB -> B3
+# plan, on a GTFS of its own: stops ~900 m apart along one street,
+# A1 -> A2 -> HUB -> B2 -> B3, and Q ~140 m past HUB. 10A goes A1 -> HUB and
+# 20A HUB -> B3 (and back), both every 15 min; 30A Q -> B3 is faster but
+# hourly, 40A HUB -> B3 only at 11:00, and 10B, a branch of the 10, HUB ->
+# B3. Elsewhere, C1 -> C2 in 10 min: 50A every 10 min, 60A every 30
 
 PLANNER_DIR = Path(__file__).parent / "fixtures" / "gtfs-planner"
 
@@ -183,88 +192,296 @@ def at(hhmm: str) -> int:
     return from_gtfs_time(hhmm + ":00")
 
 
-def test_two_buses_gives_both_legs_and_the_change(planner_conn):
-    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
-
-    best = trips[0]
-    assert (best.first.line, best.first.headsign) == ("10A", "a Cambio")
-    assert (best.first.board.stop_id, best.first.alight.stop_id) == ("A1", "HUB")
-    assert (best.second.line, best.second.headsign) == ("20A", "a Destino")
-    assert (best.second.board.stop_id, best.second.alight.stop_id) == ("HUB", "B3")
-    assert (best.first.ride_min, best.second.ride_min) == (10, 10)
-    assert best.second.board.stop_name == "CAMBIO 2000"
+def lines(o: Option) -> list[str]:
+    return [leg.ride.line for leg in o.legs]
 
 
-def test_two_buses_times_each_bus_and_the_wait(planner_conn):
-    best = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))[0]
+# two_buses
 
-    # 10A at 08:00 gets to HUB at 08:10; 20A comes at 08:15
-    assert (best.first_at_s, best.second_at_s, best.wait_min) == (
-        at("08:00"),
-        at("08:15"),
-        5,
+
+def test_two_buses_finds_the_changes_by_walking_and_riding(planner_conn):
+    changes = two_buses(planner_conn, [access("A1")], [access("B3")], "1")
+
+    # 40A rides 5 minutes, 20A 10, and 30A 4 plus 3 walking (x 2): no
+    # waits yet, so the 40A at 11:00 comes first
+    assert [(c.first.line, c.second.line) for c in changes] == [
+        ("10A", "40A"),
+        ("10A", "20A"),
+        ("10A", "30A"),
+    ]
+    first, second = changes[1].first, changes[1].second
+    assert (first.board.stop_id, first.alight.stop_id, first.ride_min) == (
+        "A1",
+        "HUB",
+        10,
     )
-    # 10 + 10 minutes on board, 1.5 x 5 waiting, 10 for the change
-    assert best.cost == 10 + 10 + 1.5 * 5 + 10
+    assert (second.board.stop_id, second.alight.stop_id, second.ride_min) == (
+        "HUB",
+        "B3",
+        10,
+    )
+    assert second.board.stop_name == "CAMBIO 2000"
 
 
 def test_two_buses_counts_the_walk_between_stops(planner_conn):
-    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+    changes = two_buses(planner_conn, [access("A1")], [access("B3")], "1")
 
-    # 30A rides 4 minutes, but needs 3 minutes of walking to Q and waits
-    # until 08:20: 10 + 4 + 2 x 3 + 1.5 x 7 + 10, behind the 20A
-    assert [t.second.line for t in trips] == ["20A", "30A"]
-    q = trips[1]
-    assert (q.second.board.stop_id, q.second.board.walk_min, q.wait_min) == ("Q", 3, 7)
-    assert q.cost == 10 + 4 + 2 * 3 + 1.5 * 7 + 10
+    q = changes[-1].second
+    # ~140 m: 3 minutes with walk.py's detour
+    assert (q.line, q.board.stop_id, q.board.walk_min) == ("30A", "Q", 3)
+    assert q.cost == 4 + 2 * 3
 
 
-def test_two_buses_leaves_out_a_bus_beyond_the_window(planner_conn):
-    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+def test_two_buses_counts_the_line_numbers_at_the_change(planner_conn):
+    changes = two_buses(planner_conn, [access("A1")], [access("B3")], "1")
 
-    # 40A only comes at 11:00, more than 90 minutes after
-    assert "40A" not in [t.second.line for t in trips]
+    # HUB: the 10 (10A and 10B), 20 and 40; Q: only the 30
+    assert [c.lines_at_change for c in changes] == [3, 3, 1]
 
 
 def test_two_buses_leaves_out_two_branches_of_one_line(planner_conn):
-    trips = two_buses(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+    changes = two_buses(planner_conn, [access("A1")], [access("B3")], "1")
 
-    # 10B at 08:12 would be the best change, but it's the same line as 10A
-    assert "10B" not in [t.second.line for t in trips]
-
-
-def test_two_buses_waits_for_the_walk_to_the_first_stop(planner_conn):
-    trips = two_buses(
-        planner_conn, [access("A1", walk_min=6)], [access("B3")], "1", at("07:55")
-    )
-
-    # At A1 at 08:01, the 08:00 is gone: the 08:30, then the 20A at 08:45.
-    # The 30A doesn't come to Q again
-    assert [(t.first_at_s, t.second.line, t.second_at_s) for t in trips] == [
-        (at("08:30"), "20A", at("08:45"))
-    ]
-
-
-def test_two_buses_respects_the_direction(planner_conn):
-    # Nothing goes toward A1: 20A goes back to HUB, but 10A only leaves A1
-    assert (
-        two_buses(planner_conn, [access("B3")], [access("A1")], "1", at("07:55")) == []
-    )
+    # 10B goes from HUB to B3 too, but it's the same line as 10A
+    assert "10B" not in [c.second.line for c in changes]
 
 
 def test_two_buses_without_stops_at_one_end_is_empty(planner_conn):
-    assert two_buses(planner_conn, [access("A1")], [], "1", at("07:55")) == []
+    assert two_buses(planner_conn, [access("A1")], [], "1") == []
 
 
-def test_next_buses_answers_in_order(planner_conn):
+# plan
+
+
+def test_plan_gives_both_legs_and_the_change(planner_conn):
+    options = plan(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+
+    assert [lines(o) for o in options] == [["10A", "20A"]]
+    assert options[0].labels == ["best", "fastest", "least_walk"]
+
+
+def test_plan_waits_half_the_scheduled_interval(planner_conn):
+    best = plan(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))[0]
+
+    first, second = best.legs
+    # Every 15 min: 7.5 minutes, so the 10A gets to HUB at 08:12:30 and
+    # the 20A is estimated 7.5 minutes after that
+    assert (first.wait_min, first.at_s, first.live) == (7, at("08:02") + 30, False)
+    assert (second.wait_min, second.at_s) == (7, at("08:20"))
+
+
+def test_plan_scores_the_option(planner_conn):
+    best = plan(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))[0]
+
+    assert (best.walk_min, best.wait_min, best.ride_min, best.total_min) == (
+        0,
+        14,
+        20,
+        34,
+    )
+    # 3 line numbers at HUB: 2 more than yours
+    assert best.bonus == 2
+    assert best.cost == 20 + 1.5 * 14 + 10 - 2
+
+
+def test_plan_leaves_out_an_option_much_worse_than_the_best(planner_conn):
+    # 30A rides 4 minutes, but with 3 walking and an hourly bus it scores
+    # 14 + 2 x 3 + 1.5 x 37 + 10 = 85.5, over 1.5 x 49; 40A doesn't come
+    options = plan(planner_conn, [access("A1")], [access("B3")], "1", at("07:55"))
+
+    assert [lines(o) for o in options] == [["10A", "20A"]]
+
+
+def test_plan_leaves_out_a_change_onto_a_direct_branch(planner_conn):
+    # Walking 9 minutes to HUB, the 20A goes straight there: taking the 10A
+    # to HUB to get on it is pointless
+    origins = [access("A1"), access("HUB", walk_min=9)]
+
+    options = plan(planner_conn, origins, [access("B3")], "1", at("07:55"))
+
+    assert [lines(o) for o in options] == [["10B"], ["20A"]]
+
+
+def test_plan_counts_the_walk_to_the_first_stop(planner_conn):
+    best = plan(
+        planner_conn, [access("A1", walk_min=6)], [access("B3")], "1", at("07:55")
+    )[0]
+
+    # At A1 at 08:01
+    assert best.legs[0].at_s == at("08:08") + 30
+    assert (best.walk_min, best.total_min) == (6, 40)
+
+
+def test_plan_respects_the_direction(planner_conn):
+    # Nothing goes toward A1: 20A goes back to HUB, but 10A only leaves A1
+    assert plan(planner_conn, [access("B3")], [access("A1")], "1", at("07:55")) == []
+
+
+def test_plan_after_the_last_bus_is_empty(planner_conn):
+    assert plan(planner_conn, [access("A1")], [access("B3")], "1", at("11:30")) == []
+
+
+def test_plan_more_frequent_line_wins(planner_conn):
+    best = plan(planner_conn, [access("C1")], [access("C2")], "1", at("08:00"))[0]
+
+    assert lines(best) == ["50A"]
+    assert best.wait_min == 5
+
+
+def test_plan_wait_of_an_equal_line_every_30_minutes(planner_conn):
+    rides = one_bus(planner_conn, [access("C1")], [access("C2")], "1")
+    legs = bus_legs(planner_conn, [(r, at("08:00")) for r in rides], "1")
+
+    # Same ride, so the wait decides: 5 against 15 minutes
+    assert [(leg.ride.line, leg.ride.ride_min, leg.wait_min) for leg in legs] == [
+        ("50A", 10, 5),
+        ("60A", 10, 15),
+    ]
+
+
+def test_plan_uses_a_live_arrival(planner_conn):
+    now_ts = 1_800_000_000
+    offset = now_ts - at("07:55")
+    live = {
+        "A1": [LiveArrival(line="10A", trip_id="x", arrival_time=offset + at("08:00"))]
+    }
+
+    best = plan(
+        planner_conn, [access("A1")], [access("B3")], "1", at("07:55"), live, now_ts
+    )[0]
+
+    first, second = best.legs
+    assert (first.wait_min, first.at_s, first.live) == (5, at("08:00"), True)
+    assert second.live is False
+    assert best.cost == 20 + 1.5 * (5 + 7) + 10 - 2
+
+
+def test_plan_ignores_a_live_bus_of_an_unknown_branch(planner_conn):
+    now_ts = 1_800_000_000
+    offset = now_ts - at("07:55")
+    live = {
+        "A1": [
+            LiveArrival(
+                line="10",
+                trip_id="x",
+                arrival_time=offset + at("08:00"),
+                branch_known=False,
+            )
+        ]
+    }
+
+    best = plan(
+        planner_conn, [access("A1")], [access("B3")], "1", at("07:55"), live, now_ts
+    )[0]
+
+    assert (best.legs[0].wait_min, best.legs[0].live) == (7, False)
+
+
+def test_plan_without_stops_at_one_end_is_empty(planner_conn):
+    assert plan(planner_conn, [], [access("B3")], "1", at("07:55")) == []
+
+
+# bus_times
+
+
+def test_bus_times_answers_in_order(planner_conn):
     asks = [
         ("HUB", "L2", 0, at("08:10")),
         ("HUB", "L4", 0, at("08:10")),  # 11:00, beyond the window
         ("HUB", "L2", 1, at("08:00")),
     ]
 
-    assert next_buses(planner_conn, asks, "1") == [at("08:15"), None, at("08:10")]
+    # The next bus, and how many in the 2 hours around
+    assert bus_times(planner_conn, asks, "1") == [
+        (at("08:20"), 8),
+        (None, 0),
+        (at("08:10"), 8),  # back toward HUB, 10 minutes after it starts
+    ]
 
 
-def test_next_buses_without_asks_is_empty(planner_conn):
-    assert next_buses(planner_conn, [], "1") == []
+def test_bus_times_without_asks_is_empty(planner_conn):
+    assert bus_times(planner_conn, [], "1") == []
+
+
+# option and choose: the score alone
+
+
+def ride(line: str, ride_min: int, walk_min: int = 0) -> Ride:
+    return Ride(
+        route_id=line,
+        line=line,
+        direction_id=0,
+        headsign="",
+        board=access("x", walk_min),
+        alight=access("y"),
+        ride_min=ride_min,
+        cost=0,
+    )
+
+
+def leg(line: str, ride_min: int, wait_min: int = 5, walk_min: int = 0) -> Leg:
+    return Leg(
+        ride=ride(line, ride_min, walk_min), at_s=0, wait_min=wait_min, live=False
+    )
+
+
+def test_a_little_slower_direct_beats_two_buses():
+    two = option([leg("10A", 10), leg("20A", 10)])
+    direct = option([leg("30A", 25)])
+
+    # 25 + 1.5 x 5 against 20 + 1.5 x 10 + 10
+    assert (direct.cost, two.cost) == (32.5, 45)
+
+
+def test_a_much_slower_direct_loses_to_two_buses():
+    two = option([leg("10A", 10), leg("20A", 10)])
+    direct = option([leg("30A", 40)])
+
+    assert direct.cost > two.cost
+
+
+def test_a_change_at_a_stop_with_many_lines_gets_a_bonus():
+    plain = option([leg("10A", 10), leg("20A", 10)], lines_at_change=1)
+    busy = option([leg("10A", 10), leg("20A", 10)], lines_at_change=4)
+    huge = option([leg("10A", 10), leg("20A", 10)], lines_at_change=15)
+
+    assert (plain.bonus, busy.bonus, huge.bonus) == (0, 3, 5)
+    assert busy.cost == plain.cost - 3
+
+
+def test_choose_shows_best_fastest_and_least_walking():
+    best = option([leg("10A", 20, walk_min=4)])  # 20 + 8 + 7.5 = 35.5, 29 min
+    fastest = option([leg("20A", 10, walk_min=9)])  # 10 + 18 + 7.5 = 35.5, 24 min
+    least_walk = option([leg("30A", 30)])  # 30 + 7.5 = 37.5, 35 min
+
+    chosen = choose([least_walk, fastest, best])
+
+    assert [(lines(o), o.labels) for o in chosen] == [
+        (["10A"], ["best"]),
+        (["20A"], ["fastest"]),
+        (["30A"], ["least_walk"]),
+    ]
+
+
+def test_choose_fills_in_with_another_line_number():
+    best = option([leg("59A", 15)])
+    sibling = option([leg("59B", 16)])
+    other = option([leg("10A", 18)])
+
+    chosen = choose([other, sibling, best])
+
+    assert [(lines(o), o.labels) for o in chosen] == [
+        (["59A"], ["best", "fastest", "least_walk"]),
+        (["10A"], []),
+    ]
+
+
+def test_choose_leaves_out_options_much_worse_than_the_best():
+    best = option([leg("10A", 20, walk_min=4)])  # 35.5
+    no_walk = option([leg("30A", 50)])  # 57.5, over 1.5 x 35.5
+
+    assert [lines(o) for o in choose([no_walk, best])] == [["10A"]]
+
+
+def test_choose_nothing_is_empty():
+    assert choose([]) == []

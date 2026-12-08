@@ -13,12 +13,17 @@ from sqlalchemy import Connection, text
 
 from notibondi.config import (
     MAX_WALK_M,
+    OPTION_MAX_COST_RATIO,
+    TRANSFER_BONUS_MAX,
+    TRANSFER_BONUS_PER_LINE,
     TRANSFER_PENALTY,
     TWO_BUS_CANDIDATES,
     WAIT_WEIGHT,
     WALK_WEIGHT,
 )
 from notibondi.geocode import Place
+from notibondi.line_colors import number_key
+from notibondi.realtime import LiveArrival
 from notibondi.schedules import WINDOW_SECONDS, from_gtfs_time, to_gtfs_time
 from notibondi.walk import DETOUR, SPEED_M_PER_MIN, walk_minutes
 
@@ -171,7 +176,7 @@ def one_bus(
     ]
 
 
-class TwoBuses(BaseModel):
+class Change(BaseModel):
     """Two buses, changing at a stop (or walking to one nearby).
 
     first.alight is where you get off the first bus (0 m: the walk comes
@@ -181,13 +186,9 @@ class TwoBuses(BaseModel):
 
     first: Ride
     second: Ride
-    # Seconds since the start of the service day (past 24 h after midnight),
-    # from the schedule
-    first_at_s: int  # the first bus comes to first.board
-    second_at_s: int  # the second bus comes to second.board
-    wait_min: int  # at second.board, after walking there
-    # Both rides + WAIT_WEIGHT x wait_min + TRANSFER_PENALTY
-    cost: float
+    # Line numbers at second.board, for the transfer bonus: if you miss
+    # your bus, another one may do
+    lines_at_change: int
 
 
 def two_buses(
@@ -195,22 +196,16 @@ def two_buses(
     origins: list[Access],
     destinations: list[Access],
     service_id: str,
-    start_s: int,
     candidates: int = TWO_BUS_CANDIDATES,
-) -> list[TwoBuses]:
-    """Trips with two buses, best first, leaving at start_s (seconds since
-    midnight) on one service.
+) -> list[Change]:
+    """The best `candidates` changes between two buses, by walking and riding
+    alone (plan adds the waits), best first, on one service.
 
-    First the candidates, in one query that meets in the middle: forward,
-    every stop each line from the origins reaches, with its best cost from
-    the origin; backward, every stop before the destinations of each line
-    that gets there, with its best cost to the destination; and the two
-    joined through stop_transfers. Of each pair of branches only its best
-    change is kept, and of those the `candidates` best. Then each one is
-    timed against the schedule: the first bus after walking to its stop,
-    its arrival at the change, and the second bus after walking to its
-    stop. That wait counts in the cost; a bus not coming in the next
-    WINDOW_SECONDS leaves the candidate out.
+    One query that meets in the middle: forward, every stop each line from
+    the origins reaches, with its best cost from the origin; backward, every
+    stop before the destinations of each line that gets there, with its
+    best cost to the destination; and the two joined through
+    stop_transfers. Of each pair of branches only its best change is kept.
     """
     if not origins or not destinations:
         return []
@@ -305,7 +300,13 @@ def two_buses(
                 sa.stop_name AS a_off_name,
                 ST_Y(sa.geom::geometry) AS a_off_lat, ST_X(sa.geom::geometry) AS a_off_lon,
                 sb.stop_name AS b_board_name,
-                ST_Y(sb.geom::geometry) AS b_board_lat, ST_X(sb.geom::geometry) AS b_board_lon
+                ST_Y(sb.geom::geometry) AS b_board_lat, ST_X(sb.geom::geometry) AS b_board_lon,
+                (
+                    SELECT count(DISTINCT coalesce(
+                        substring(r.route_short_name FROM '^[0-9]+'), r.route_short_name))
+                    FROM stop_routes sr JOIN routes r ON r.route_id = sr.route_id
+                    WHERE sr.stop_id = top.b_board
+                ) AS b_board_numbers
             FROM top
             JOIN trips ta ON ta.trip_id = top.a_trip
             JOIN trips tb ON tb.trip_id = top.b_trip
@@ -325,109 +326,286 @@ def two_buses(
             "candidates": candidates,
         },
     ).all()
-    if not rows:
-        return []
-
-    # The first bus after walking to its stop, then the second one after
-    # getting to the change and walking to its stop
-    first_at = next_buses(
-        conn,
-        [
-            (r.a_board, r.a_route, r.a_dir, start_s + by_id[r.a_board].walk_min * 60)
-            for r in rows
-        ],
-        service_id,
-    )
-    ready_at = [
-        None if t is None else t + r.a_ride_s + r.change_walk * 60
-        for r, t in zip(rows, first_at, strict=True)
+    return [
+        Change(
+            first=Ride(
+                route_id=r.a_route,
+                line=r.a_line,
+                direction_id=r.a_dir,
+                headsign=r.a_headsign,
+                board=by_id[r.a_board],
+                alight=Access(
+                    stop_id=r.a_off,
+                    stop_name=r.a_off_name,
+                    lat=r.a_off_lat,
+                    lon=r.a_off_lon,
+                    distance_m=0,
+                    walk_min=0,
+                ),
+                ride_min=round(r.a_ride_s / 60),
+                cost=r.a_cost,
+            ),
+            second=Ride(
+                route_id=r.b_route,
+                line=r.b_line,
+                direction_id=r.b_dir,
+                headsign=r.b_headsign,
+                board=Access(
+                    stop_id=r.b_board,
+                    stop_name=r.b_board_name,
+                    lat=r.b_board_lat,
+                    lon=r.b_board_lon,
+                    distance_m=r.distance_m,
+                    walk_min=r.change_walk,
+                ),
+                alight=to_by_id[r.b_off],
+                ride_min=round(r.b_ride_s / 60),
+                cost=r.b_cost,
+            ),
+            lines_at_change=r.b_board_numbers,
+        )
+        for r in rows
     ]
-    second_at = next_buses(
+
+
+class Leg(BaseModel):
+    """One bus of an option, with its wait."""
+
+    ride: Ride
+    # When the bus comes to ride.board, in seconds since the start of the
+    # service day (past 24 h after midnight): live, or estimated
+    at_s: int
+    wait_min: int  # at ride.board, after walking there
+    live: bool  # the wait is a live arrival, not half the scheduled interval
+
+
+class Option(BaseModel):
+    """A way to get there: one bus or two, with its minutes and its score."""
+
+    legs: list[Leg]
+    walk_min: int  # to the first stop, between stops and from the last one
+    wait_min: int
+    ride_min: int
+    total_min: int  # walk + wait + ride: when you get there
+    bonus: float  # for a change at a stop with many lines
+    # ride + WALK_WEIGHT x walk + WAIT_WEIGHT x wait + TRANSFER_PENALTY per
+    # change - bonus: lower is better
+    cost: float
+    # Why it's shown: "best" (score), "fastest", "least_walk"; none if it's
+    # only the second best score
+    labels: list[str] = []
+
+
+# Scheduled buses are counted over this long, centered on when you get to
+# the stop, to know how often they come: half the branches come every 20 min
+# or less, but 1 in 10 only once an hour
+HEADWAY_WINDOW_SECONDS = 2 * 3600
+
+
+def plan(
+    conn: Connection,
+    origins: list[Access],
+    destinations: list[Access],
+    service_id: str,
+    start_s: int,
+    live: dict[str, list[LiveArrival]] | None = None,
+    now_ts: float | None = None,
+) -> list[Option]:
+    """The 2 or 3 options to show for leaving at start_s (seconds since the
+    start of the service day): the best score, the fastest and the one with
+    least walking, best first. When one option is two of those, the next
+    best score fills in, so there are two when there are two to give.
+
+    Each bus's wait is the live arrival if `live` (LiveFeed.index, at
+    now_ts, the Unix time of start_s) has one for that line at that stop,
+    and otherwise half the scheduled interval at that hour: the frequency
+    turns into waiting, and the 2019 times aren't good enough to the
+    minute. A bus that doesn't come within WINDOW_SECONDS rules its option
+    out. Two-bus trips are always looked for: on the real feed, both
+    searches with their waits take ~60 ms (max ~470).
+    """
+    rides = one_bus(conn, origins, destinations, service_id)
+    changes = two_buses(conn, origins, destinations, service_id)
+    offset = None if live is None or now_ts is None else now_ts - start_s
+
+    firsts = [(r, start_s + r.board.walk_min * 60) for r in rides] + [
+        (c.first, start_s + c.first.board.walk_min * 60) for c in changes
+    ]
+    first_legs = bus_legs(conn, firsts, service_id, live, offset)
+    direct_legs, change_firsts = first_legs[: len(rides)], first_legs[len(rides) :]
+
+    seconds = []
+    for c, first in zip(changes, change_firsts, strict=True):
+        if first is not None:
+            ready = first.at_s + c.first.ride_min * 60 + c.second.board.walk_min * 60
+            seconds.append((c.second, ready))
+    second_legs = iter(bus_legs(conn, seconds, service_id, live, offset))
+
+    options = [option([leg]) for leg in direct_legs if leg is not None]
+    # A change onto a branch that already goes there, or off one, is
+    # pointless: walk to it, or stay on (Liniers -> Caminito gave the 80B
+    # for 1 minute, then the 46C of the direct trip)
+    direct = {
+        (leg.ride.route_id, leg.ride.direction_id) for o in options for leg in o.legs
+    }
+    for c, first in zip(changes, change_firsts, strict=True):
+        if first is None:
+            continue
+        second = next(second_legs)
+        if (
+            second is None
+            or {
+                (c.first.route_id, c.first.direction_id),
+                (c.second.route_id, c.second.direction_id),
+            }
+            & direct
+        ):
+            continue
+        options.append(option([first, second], c.lines_at_change))
+    return choose(options)
+
+
+def option(legs: list[Leg], lines_at_change: int = 0) -> Option:
+    walk = legs[0].ride.board.walk_min + sum(leg.ride.alight.walk_min for leg in legs)
+    walk += sum(leg.ride.board.walk_min for leg in legs[1:])
+    wait = sum(leg.wait_min for leg in legs)
+    ride = sum(leg.ride.ride_min for leg in legs)
+    changes = len(legs) - 1
+    bonus = (
+        min(TRANSFER_BONUS_MAX, TRANSFER_BONUS_PER_LINE * (lines_at_change - 1))
+        if changes and lines_at_change > 1
+        else 0.0
+    )
+    return Option(
+        legs=legs,
+        walk_min=walk,
+        wait_min=wait,
+        ride_min=ride,
+        total_min=walk + wait + ride,
+        bonus=bonus,
+        cost=ride
+        + WALK_WEIGHT * walk
+        + WAIT_WEIGHT * wait
+        + TRANSFER_PENALTY * changes
+        - bonus,
+    )
+
+
+def choose(options: list[Option]) -> list[Option]:
+    """Best score, fastest and least walking (ties by score), without
+    repeats, of those up to OPTION_MAX_COST_RATIO times the best score. If that leaves only one, the best score of other line numbers
+    fills in: another branch of the same line ("59B" for "59A") is hardly
+    another way to go."""
+
+    def name(o: Option) -> tuple:
+        return o.cost, tuple(leg.ride.line for leg in o.legs)
+
+    by_cost = sorted(options, key=name)
+    if not by_cost:
+        return []
+    # Not the least walking if it costs much more: Liniers -> Caminito saved
+    # 1 minute of walking by waiting 60 for a bus every 2 hours
+    limit = by_cost[0].cost * OPTION_MAX_COST_RATIO
+    by_cost = [o for o in by_cost if o.cost <= limit]
+    picks: dict[int, Option] = {}
+    for label, key in [
+        ("best", name),
+        ("fastest", lambda o: (o.total_min, *name(o))),
+        ("least_walk", lambda o: (o.walk_min, *name(o))),
+    ]:
+        chosen = min(by_cost, key=key)
+        picks.setdefault(id(chosen), chosen).labels.append(label)
+    if len(picks) == 1:
+        numbers = {number_key(leg.ride.line) for leg in by_cost[0].legs}
+        other = next(
+            (
+                o
+                for o in by_cost
+                if not {number_key(g.ride.line) for g in o.legs} & numbers
+            ),
+            None,
+        )
+        if other is not None:
+            picks[id(other)] = other
+    return sorted(picks.values(), key=name)
+
+
+def bus_legs(
+    conn: Connection,
+    asks: list[tuple[Ride, int]],
+    service_id: str,
+    live: dict[str, list[LiveArrival]] | None = None,
+    offset: float | None = None,
+) -> list[Leg | None]:
+    """For each (ride, seconds you get to its stop), its Leg, in the same
+    order; None if its bus doesn't come within WINDOW_SECONDS.
+
+    A live arrival of that line at that stop wins (offset: the Unix time of
+    second 0 of the service day). If not, the wait is half the scheduled
+    interval, from the buses in HEADWAY_WINDOW_SECONDS around then; if none
+    is (a bus every few hours), the wait for the next scheduled one.
+    """
+    times = bus_times(
         conn,
-        [
-            (r.b_board, r.b_route, r.b_dir, ready)
-            for r, ready in zip(rows, ready_at, strict=True)
-            if ready is not None
-        ],
+        [(r.board.stop_id, r.route_id, r.direction_id, at) for r, at in asks],
         service_id,
     )
-    second_iter = iter(second_at)
-
-    trips = []
-    for r, first, ready in zip(rows, first_at, ready_at, strict=True):
-        if ready is None:
-            continue
-        second = next(second_iter)
-        if second is None:
-            continue
-        wait_min = (second - ready) // 60
-        first_ride = Ride(
-            route_id=r.a_route,
-            line=r.a_line,
-            direction_id=r.a_dir,
-            headsign=r.a_headsign,
-            board=by_id[r.a_board],
-            alight=Access(
-                stop_id=r.a_off,
-                stop_name=r.a_off_name,
-                lat=r.a_off_lat,
-                lon=r.a_off_lon,
-                distance_m=0,
-                walk_min=0,
-            ),
-            ride_min=round(r.a_ride_s / 60),
-            cost=r.a_cost,
-        )
-        second_ride = Ride(
-            route_id=r.b_route,
-            line=r.b_line,
-            direction_id=r.b_dir,
-            headsign=r.b_headsign,
-            board=Access(
-                stop_id=r.b_board,
-                stop_name=r.b_board_name,
-                lat=r.b_board_lat,
-                lon=r.b_board_lon,
-                distance_m=r.distance_m,
-                walk_min=r.change_walk,
-            ),
-            alight=to_by_id[r.b_off],
-            ride_min=round(r.b_ride_s / 60),
-            cost=r.b_cost,
-        )
-        trips.append(
-            TwoBuses(
-                first=first_ride,
-                second=second_ride,
-                first_at_s=first,
-                second_at_s=second,
-                wait_min=wait_min,
-                cost=r.a_cost + r.b_cost + WAIT_WEIGHT * wait_min + TRANSFER_PENALTY,
+    legs: list[Leg | None] = []
+    for (ride, at), (next_s, count) in zip(asks, times, strict=True):
+        live_s = next_live(live, offset, ride, at)
+        if live_s is not None:
+            legs.append(
+                Leg(ride=ride, at_s=live_s, wait_min=(live_s - at) // 60, live=True)
             )
-        )
-    trips.sort(key=lambda t: (t.cost, t.first.line, t.second.line))
-    return trips
+        elif next_s is None:
+            legs.append(None)
+        else:
+            wait = HEADWAY_WINDOW_SECONDS // count // 2 if count else next_s - at
+            legs.append(Leg(ride=ride, at_s=at + wait, wait_min=wait // 60, live=False))
+    return legs
 
 
-def next_buses(
+def next_live(
+    live: dict[str, list[LiveArrival]] | None,
+    offset: float | None,
+    ride: Ride,
+    at_s: int,
+) -> int | None:
+    """The first live bus of the ride's line at its stop, at or after at_s
+    and within WINDOW_SECONDS, in seconds of the service day. Only a bus of
+    a known branch: a "152" of any branch may go somewhere else."""
+    if not live or offset is None:
+        return None
+    for a in live.get(ride.board.stop_id, []):
+        s = int(a.arrival_time - offset)
+        if a.line == ride.line and a.branch_known and at_s <= s < at_s + WINDOW_SECONDS:
+            return s
+    return None
+
+
+def bus_times(
     conn: Connection,
     asks: list[tuple[str, str, int, int]],
     service_id: str,
-) -> list[int | None]:
-    """For each (stop_id, route_id, direction_id, seconds), when the next bus
-    of that branch and direction comes to the stop at or after those
-    seconds, in the same order; None if none comes within WINDOW_SECONDS.
-    One query for all of them, each a search on stop_times_stop_arrival_idx.
+) -> list[tuple[int | None, int]]:
+    """For each (stop_id, route_id, direction_id, seconds), in the same
+    order: when the next bus of that branch and direction comes to the stop
+    at or after those seconds (None if not within WINDOW_SECONDS), and how
+    many come in HEADWAY_WINDOW_SECONDS centered on them. One query for all,
+    each a search on stop_times_stop_arrival_idx.
     """
     if not asks:
         return []
+    half = HEADWAY_WINDOW_SECONDS // 2
     rows = conn.execute(
         text("""
-            SELECT ask.n, next.arrival_time
+            SELECT ask.n, next.arrival_time, around.buses
             FROM unnest(
-                CAST(:stops AS text[]), CAST(:routes AS text[]),
-                CAST(:dirs AS int[]), CAST(:froms AS text[]), CAST(:untils AS text[])
-            ) WITH ORDINALITY AS ask(stop_id, route_id, direction_id, from_t, until_t, n)
+                CAST(:stops AS text[]), CAST(:routes AS text[]), CAST(:dirs AS int[]),
+                CAST(:froms AS text[]), CAST(:untils AS text[]),
+                CAST(:afters AS text[]), CAST(:befores AS text[])
+            ) WITH ORDINALITY
+                AS ask(stop_id, route_id, direction_id, from_t, until_t, after_t, before_t, n)
             LEFT JOIN LATERAL (
                 SELECT st.arrival_time
                 FROM stop_times st
@@ -441,6 +619,17 @@ def next_buses(
                 ORDER BY st.arrival_time
                 LIMIT 1
             ) next ON TRUE
+            CROSS JOIN LATERAL (
+                SELECT count(*) AS buses
+                FROM stop_times st
+                JOIN trips t ON t.trip_id = st.trip_id
+                WHERE st.stop_id = ask.stop_id
+                    AND st.arrival_time >= ask.after_t
+                    AND st.arrival_time < ask.before_t
+                    AND t.route_id = ask.route_id
+                    AND t.direction_id = ask.direction_id
+                    AND t.service_id = :service_id
+            ) around
             ORDER BY ask.n
         """),
         {
@@ -449,10 +638,15 @@ def next_buses(
             "dirs": [direction for _, _, direction, _ in asks],
             "froms": [to_gtfs_time(s) for _, _, _, s in asks],
             "untils": [to_gtfs_time(s + WINDOW_SECONDS) for _, _, _, s in asks],
+            "afters": [to_gtfs_time(max(0, s - half)) for _, _, _, s in asks],
+            "befores": [to_gtfs_time(s + half) for _, _, _, s in asks],
             "service_id": service_id,
         },
     )
     return [
-        None if row.arrival_time is None else from_gtfs_time(row.arrival_time)
+        (
+            None if row.arrival_time is None else from_gtfs_time(row.arrival_time),
+            row.buses,
+        )
         for row in rows
     ]

@@ -19,6 +19,15 @@ WALK_WEIGHT = 2.0
 WAIT_WEIGHT = 1.5
 # Each change of bus, in minutes
 TRANSFER_PENALTY = 10
+# Taken off a change at a stop with more line numbers than the one you
+# take: if you miss your bus, another one may do. Per extra number, up to
+# half a change. On the 2026-12-08 feed a stop has a median of 1 number,
+# p90 2, p99 5, max 15
+TRANSFER_BONUS_PER_LINE = 1.0
+TRANSFER_BONUS_MAX = 5.0
+# The fastest and the least walking are shown besides the best score only
+# if they score at most this many times as much
+OPTION_MAX_COST_RATIO = 1.5
 # Two-bus trips: the best this many by walking and riding alone get timed
 # against the schedule (the wait at the transfer), and those are compared
 TWO_BUS_CANDIDATES = 20

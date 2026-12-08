@@ -4,3 +4,5 @@ route_id,route_short_name,route_desc
 "L3","30A","Cambio 2150 - Destino"
 "L4","40A","Cambio - Destino, de noche"
 "L5","10B","Cambio - Destino, ramal B"
+"L6","50A","Frecuente"
+"L7","60A","Cada media hora"
