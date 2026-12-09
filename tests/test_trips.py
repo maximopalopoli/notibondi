@@ -4,6 +4,7 @@ from datetime import datetime
 import pytest
 from test_address import FakeGeocoder
 
+from notibondi.config import END_MAX_WALK_M
 from notibondi.db import get_conn, get_engine
 from notibondi.geocode import Place
 from notibondi.main import app, current_time, get_geocoder
@@ -320,7 +321,9 @@ def test_partial_no_stops_at_the_destination(planner_client):
 
     response, _ = partial(planner_client, far, to="Lejos", lat=A1["lat"], lon=A1["lon"])
 
-    assert "No hay paradas a menos de 500 m de a dónde vas." in response.text
+    assert (
+        f"No hay paradas a menos de {END_MAX_WALK_M} m de a dónde vas." in response.text
+    )
 
 
 # /trips

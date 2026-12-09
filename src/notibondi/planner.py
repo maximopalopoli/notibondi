@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from notibondi.config import (
+    END_WALK_WEIGHT,
     MAX_WALK_M,
     OPTION_MAX_COST_RATIO,
     TRANSFER_BONUS_MAX,
@@ -90,7 +91,8 @@ class Ride(BaseModel):
     board: Access
     alight: Access
     ride_min: int
-    # WALK_WEIGHT x walking minutes + minutes on the bus: lower is better
+    # WALK_WEIGHT x walking minutes to the bus (END_WALK_WEIGHT from the
+    # bus to the destination) + minutes on the bus: lower is better
     cost: float
 
 
@@ -129,7 +131,8 @@ def one_bus(
                 SELECT a.route_id, a.direction_id, a.trip_id,
                     a.stop_id AS board_id, b.stop_id AS alight_id,
                     round((b.offset_s - a.offset_s) / 60.0)::int AS ride_min,
-                    o.walk_min + d.walk_min AS walk_min
+                    o.walk_min + d.walk_min AS walk_min,
+                    :walk_weight * o.walk_min + :end_walk_weight * d.walk_min AS walk_cost
                 FROM o
                 JOIN route_offsets a ON a.stop_id = o.stop_id AND a.service_id = :service_id
                 JOIN route_offsets b
@@ -141,10 +144,10 @@ def one_bus(
             ),
             best AS (
                 SELECT DISTINCT ON (route_id, direction_id) *,
-                    :walk_weight * walk_min + ride_min AS cost
+                    walk_cost + ride_min AS cost
                 FROM pairs
                 ORDER BY route_id, direction_id,
-                    :walk_weight * walk_min + ride_min, ride_min, board_id, alight_id
+                    walk_cost + ride_min, ride_min, board_id, alight_id
             )
             SELECT best.*, r.route_short_name AS line, t.trip_headsign AS headsign
             FROM best
@@ -159,6 +162,7 @@ def one_bus(
             "d_walk": [a.walk_min for a in to_by_id.values()],
             "service_id": service_id,
             "walk_weight": WALK_WEIGHT,
+            "end_walk_weight": END_WALK_WEIGHT,
         },
     )
     return [
@@ -244,7 +248,7 @@ def two_buses(
                     b.route_id, b.direction_id, b.trip_id,
                     y.stop_id AS board_id, b.stop_id AS off_id,
                     b.offset_s - y.offset_s AS ride_s,
-                    (b.offset_s - y.offset_s) / 60.0 + :walk_weight * d.walk_min AS cost
+                    (b.offset_s - y.offset_s) / 60.0 + :end_walk_weight * d.walk_min AS cost
                 FROM d
                 JOIN route_offsets b ON b.stop_id = d.stop_id AND b.service_id = :service_id
                 JOIN route_offsets y
@@ -271,7 +275,11 @@ def two_buses(
                     ceil(t.distance_m * :detour / :speed)::int AS change_walk,
                     f.cost AS a_cost,
                     bk.cost + :walk_weight * ceil(t.distance_m * :detour / :speed) AS b_cost,
-                    ra.route_short_name AS a_line, rb.route_short_name AS b_line
+                    ra.route_short_name AS a_line, rb.route_short_name AS b_line,
+                    coalesce(substring(ra.route_short_name FROM '^[0-9]+'), ra.route_short_name)
+                        AS a_number,
+                    coalesce(substring(rb.route_short_name FROM '^[0-9]+'), rb.route_short_name)
+                        AS b_number
                 FROM forward f
                 JOIN links t ON t.from_stop_id = f.off_id
                 JOIN backward bk ON bk.board_id = t.to_stop_id
@@ -283,10 +291,13 @@ def two_buses(
                 WHERE coalesce(substring(ra.route_short_name FROM '^[0-9]+'), ra.route_short_name)
                     <> coalesce(substring(rb.route_short_name FROM '^[0-9]+'), rb.route_short_name)
             ),
+            -- Of each pair of line numbers only its best change: counted by
+            -- branch, a line with 13 branches (the 60) filled the candidates
+            -- with near copies and pushed other pairs out
             best AS (
-                SELECT DISTINCT ON (a_route, a_dir, b_route, b_dir) *
+                SELECT DISTINCT ON (a_number, b_number) *
                 FROM changes
-                ORDER BY a_route, a_dir, b_route, b_dir, a_cost + b_cost, a_off, b_board
+                ORDER BY a_number, b_number, a_cost + b_cost, a_route, b_route, a_off, b_board
             ),
             -- The best few first, and only then their names: joined before
             -- the LIMIT, Postgres hashed all of trips and stops (~250 ms)
@@ -321,6 +332,7 @@ def two_buses(
             "d_walk": [a.walk_min for a in to_by_id.values()],
             "service_id": service_id,
             "walk_weight": WALK_WEIGHT,
+            "end_walk_weight": END_WALK_WEIGHT,
             "detour": DETOUR,
             "speed": SPEED_M_PER_MIN,
             "candidates": candidates,
@@ -388,8 +400,8 @@ class Option(BaseModel):
     ride_min: int
     total_min: int  # walk + wait + ride: when you get there
     bonus: float  # for a change at a stop with many lines
-    # ride + WALK_WEIGHT x walk + WAIT_WEIGHT x wait + TRANSFER_PENALTY per
-    # change - bonus: lower is better
+    # ride + WALK_WEIGHT x walk (END_WALK_WEIGHT the last one) + WAIT_WEIGHT
+    # x wait + TRANSFER_PENALTY per change - bonus: lower is better
     cost: float
     # Why it's shown: "best" (score), "fastest", "least_walk"; none if it's
     # only the second best score
@@ -466,6 +478,7 @@ def plan(
 
 
 def option(legs: list[Leg], lines_at_change: int = 0) -> Option:
+    end_walk = legs[-1].ride.alight.walk_min
     walk = legs[0].ride.board.walk_min + sum(leg.ride.alight.walk_min for leg in legs)
     walk += sum(leg.ride.board.walk_min for leg in legs[1:])
     wait = sum(leg.wait_min for leg in legs)
@@ -484,7 +497,8 @@ def option(legs: list[Leg], lines_at_change: int = 0) -> Option:
         total_min=walk + wait + ride,
         bonus=bonus,
         cost=ride
-        + WALK_WEIGHT * walk
+        + WALK_WEIGHT * (walk - end_walk)
+        + END_WALK_WEIGHT * end_walk
         + WAIT_WEIGHT * wait
         + TRANSFER_PENALTY * changes
         - bonus,

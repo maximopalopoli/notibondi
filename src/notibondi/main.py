@@ -20,7 +20,7 @@ from sqlalchemy.exc import OperationalError
 from starlette.concurrency import run_in_threadpool
 
 from notibondi.arrival_rows import group_rows
-from notibondi.config import MAX_WALK_M, get_settings
+from notibondi.config import END_MAX_WALK_M, MAX_WALK_M, get_settings
 from notibondi.db import Conn, DbEngine, database_ok, db_error_reason, get_engine
 from notibondi.fixtures import load_fixtures
 from notibondi.geocode import GeocodeBusy, GeocodeError, Geocoder, Place
@@ -938,7 +938,8 @@ class Trips:
     options: list[TripOption]
     # The ends are within walking distance: how long it is on foot
     walk_min: int | None
-    # Which end has no stop within MAX_WALK_M: "origin", "destination" or None
+    # Which end has no stop within its limit (MAX_WALK_M from the origin,
+    # END_MAX_WALK_M to the destination): "origin", "destination" or None
     no_stops: str | None
 
 
@@ -951,7 +952,7 @@ def find_trips(
     distance = distance_m(origin, destination)
     walk_min = walk_minutes(distance) if distance <= MAX_WALK_M else None
     origins = stops_near(conn, origin.lat, origin.lon)
-    destinations = stops_near(conn, destination.lat, destination.lon)
+    destinations = stops_near(conn, destination.lat, destination.lon, END_MAX_WALK_M)
     no_stops = None if origins else "origin"
     if no_stops is None and not destinations:
         no_stops = "destination"
@@ -1070,5 +1071,7 @@ async def trips_partial(
 
     trips = await run_in_threadpool(search)
     return templates.TemplateResponse(
-        request, "partials/trips.html", {"trips": trips, "max_walk_m": MAX_WALK_M}
+        request,
+        "partials/trips.html",
+        {"trips": trips, "max_walk_m": MAX_WALK_M, "end_max_walk_m": END_MAX_WALK_M},
     )

@@ -158,6 +158,12 @@ def test_one_bus_does_not_walk_farther_for_too_little(conn):
     assert [(r.board.stop_id, r.cost) for r in rides] == [(SARMIENTO, 2 * 1 + 22)]
 
 
+def test_one_bus_weighs_the_walk_at_the_end_less(conn):
+    rides = one_bus(conn, [access(SARMIENTO, 2)], [access(YRIGOYEN, 4)], "1")
+
+    assert rides[0].cost == 22 + 2 * 2 + 1.5 * 4
+
+
 def test_one_bus_without_stops_at_one_end_is_empty(conn):
     assert one_bus(conn, [], [access(YRIGOYEN)], "1") == []
 
@@ -166,7 +172,8 @@ def test_one_bus_without_stops_at_one_end_is_empty(conn):
 # A1 -> A2 -> HUB -> B2 -> B3, and Q ~140 m past HUB. 10A goes A1 -> HUB and
 # 20A HUB -> B3 (and back), both every 15 min; 30A Q -> B3 is faster but
 # hourly, 40A HUB -> B3 only at 11:00, and 10B, a branch of the 10, HUB ->
-# B3. Elsewhere, C1 -> C2 in 10 min: 50A every 10 min, 60A every 30
+# B3, and 20B, a branch of the 20, HUB -> B3 slower and once. Elsewhere,
+# C1 -> C2 in 10 min: 50A every 10 min, 60A every 30
 
 # (planner_conn, in conftest.py)
 
@@ -215,6 +222,14 @@ def test_two_buses_counts_the_walk_between_stops(planner_conn):
     assert q.cost == 4 + 2 * 3
 
 
+def test_two_buses_weighs_the_walk_at_the_end_less(planner_conn):
+    changes = two_buses(planner_conn, [access("A1", 2)], [access("B3", 4)], "1")
+
+    first, second = changes[1].first, changes[1].second
+    assert (first.line, second.line) == ("10A", "20A")
+    assert (first.cost, second.cost) == (2 * 2 + 10, 10 + 1.5 * 4)
+
+
 def test_two_buses_counts_the_line_numbers_at_the_change(planner_conn):
     changes = two_buses(planner_conn, [access("A1")], [access("B3")], "1")
 
@@ -227,6 +242,15 @@ def test_two_buses_leaves_out_two_branches_of_one_line(planner_conn):
 
     # 10B goes from HUB to B3 too, but it's the same line as 10A
     assert "10B" not in [c.second.line for c in changes]
+
+
+def test_two_buses_keeps_one_change_per_pair_of_line_numbers(planner_conn):
+    changes = two_buses(planner_conn, [access("A1")], [access("B3")], "1")
+
+    # 20B also goes HUB -> B3, but 12 minutes to 20A's 10: by branch it
+    # would take a candidate of its own, a near copy of 10A + 20A
+    assert [c.second.line for c in changes].count("20A") == 1
+    assert "20B" not in [c.second.line for c in changes]
 
 
 def test_two_buses_without_stops_at_one_end_is_empty(planner_conn):
@@ -389,23 +413,41 @@ def test_bus_times_without_asks_is_empty(planner_conn):
 # option and choose: the score alone
 
 
-def ride(line: str, ride_min: int, walk_min: int = 0) -> Ride:
+def ride(line: str, ride_min: int, walk_min: int = 0, end_walk_min: int = 0) -> Ride:
     return Ride(
         route_id=line,
         line=line,
         direction_id=0,
         headsign="",
         board=access("x", walk_min),
-        alight=access("y"),
+        alight=access("y", end_walk_min),
         ride_min=ride_min,
         cost=0,
     )
 
 
-def leg(line: str, ride_min: int, wait_min: int = 5, walk_min: int = 0) -> Leg:
+def leg(
+    line: str,
+    ride_min: int,
+    wait_min: int = 5,
+    walk_min: int = 0,
+    end_walk_min: int = 0,
+) -> Leg:
     return Leg(
-        ride=ride(line, ride_min, walk_min), at_s=0, wait_min=wait_min, live=False
+        ride=ride(line, ride_min, walk_min, end_walk_min),
+        at_s=0,
+        wait_min=wait_min,
+        live=False,
     )
+
+
+def test_the_walk_at_the_end_weighs_less_than_the_one_to_the_bus():
+    to_the_bus = option([leg("10A", 10, walk_min=6)])
+    at_the_end = option([leg("10A", 10, end_walk_min=6)])
+
+    # 10 + 1.5 x 5 of wait, plus 2 x 6 against 1.5 x 6
+    assert (to_the_bus.cost, at_the_end.cost) == (29.5, 26.5)
+    assert to_the_bus.walk_min == at_the_end.walk_min == 6
 
 
 def test_a_little_slower_direct_beats_two_buses():

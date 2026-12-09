@@ -6,3 +6,4 @@ route_id,route_short_name,route_desc
 "L5","10B","Cambio - Destino, ramal B"
 "L6","50A","Frecuente"
 "L7","60A","Cada media hora"
+"L8","20B","Cambio - Destino, ramal B"

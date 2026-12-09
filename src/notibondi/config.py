@@ -9,12 +9,23 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # 150 m -> 251k pairs, 250 m -> 479k (median 10 per stop, max 89), 400 m -> 953k
 TRANSFER_RADIUS_M = 250
 # Farthest stop the planner walks to from the origin or from the destination,
-# in a straight line (walk.py turns it into minutes: 500 m -> 9 min). On the
-# 2026-12-08 feed a stop has a median of 29 stops within 500 m, at most 164
-MAX_WALK_M = 500
+# in a straight line (walk.py turns it into minutes: 700 m -> 12 min). On the
+# 2026-12-08 feed a stop has a median of 29 stops within 500 m, at most 164.
+# 700 and not 500 from the 10 real trips (2026-12-09): the avenue near home
+# with most lines was ~700 m away, and four lines I take stop at 541-610 m
+# from one end; the walk already counts double in the score
+MAX_WALK_M = 700
+# The same from the last bus to the destination: there no bus is waiting
+# for you, so I walk farther (to the poli, 7 blocks from the 133).
+# 1000 and not 700 from the real trips (2026-12-09): the poli goes from two
+# buses to the 114 alone, and nothing else gets worse
+END_MAX_WALK_M = 1000
 # Score of a trip, in "minutes that feel like": a minute walking feels like
 # two on the bus
 WALK_WEIGHT = 2.0
+# The walk from the last bus to where you go feels lighter than the one to
+# the bus: you aren't running to catch it
+END_WALK_WEIGHT = 1.5
 # A minute waiting feels worse than one on the bus
 WAIT_WEIGHT = 1.5
 # Each change of bus, in minutes

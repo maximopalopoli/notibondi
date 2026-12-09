@@ -16,7 +16,7 @@
 {% if trips.no_stops == "origin" %}
 <p class="error" role="alert">No hay paradas a menos de {{ max_walk_m }} m de donde salís.</p>
 {% elif trips.no_stops == "destination" %}
-<p class="error" role="alert">No hay paradas a menos de {{ max_walk_m }} m de a dónde vas.</p>
+<p class="error" role="alert">No hay paradas a menos de {{ end_max_walk_m }} m de a dónde vas.</p>
 {% elif not trips.options %}
 <p class="error" role="alert">No encontramos cómo llegar con uno o dos colectivos que pasen en los próximos 90 minutos.</p>
 {% else %}
