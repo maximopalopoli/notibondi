@@ -11,6 +11,7 @@ from sqlalchemy import Connection, text
 
 from notibondi.config import TRANSFER_RADIUS_M
 from notibondi.db import get_admin_engine, without_timeout
+from notibondi.route_paths import RoutePath, apply_route_paths, load_route_paths
 from notibondi.schedules import HOLIDAY_SERVICE
 
 
@@ -344,8 +345,15 @@ def build_route_offsets(conn: Connection) -> None:
     )
 
 
-def import_gtfs(conn: Connection, zip_path: Path) -> None:
-    """Load the GTFS zip into the database. The caller owns the transaction."""
+def import_gtfs(
+    conn: Connection, zip_path: Path, route_paths: list[RoutePath] | None = None
+) -> None:
+    """Load the GTFS zip into the database. The caller owns the transaction.
+
+    route_paths (load_route_paths) replace the GTFS's path of their branches.
+    None by default, so the tests' small GTFS doesn't meet the real file's
+    branches; `make import` passes the real file.
+    """
 
     conn.execute(text("DROP INDEX IF EXISTS stop_times_stop_arrival_idx"))
 
@@ -367,6 +375,7 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
         load_calendar_dates(conn, zf)
         check_holiday_service(conn)
         load_shapes(conn, zf)
+        apply_route_paths(conn, route_paths or [])
 
     # The index is dropped before the COPY and built again here because
     # creating it once over the loaded rows is much faster than updating it
@@ -388,12 +397,15 @@ def import_gtfs(conn: Connection, zip_path: Path) -> None:
 
 if __name__ == "__main__":
     path = Path(sys.argv[1])
+    # Read before the import starts, so a mistake in the file fails at once
+    route_paths = load_route_paths()
 
     start = time.perf_counter()
     with get_admin_engine().begin() as conn:
         without_timeout(conn)
-        import_gtfs(conn, path)
+        import_gtfs(conn, path, route_paths)
 
     end = time.perf_counter()
 
     print(f"Time spent to import: {end - start:.2f} seconds")
+    print(f"Paths from route_paths.geojson: {len(route_paths)}")
