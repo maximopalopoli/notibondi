@@ -352,10 +352,10 @@ def natural(branch: str) -> tuple:
     return (int(m.group(1)), m.group(2))
 
 
-def gtfs_cells(zip_path: Path, numbers: set[int]) -> dict[tuple[str, int], set]:
-    """{(branch, direction_id): cells of all its 2021 shapes} of these line
-    numbers, from the GTFS file and not the database: in the database the
-    trips of some branches already point to their 2026 path."""
+def gtfs_shapes(zip_path: Path, numbers: set[int]) -> dict[tuple[str, int], list[list]]:
+    """{(branch, direction_id): its 2021 shapes as (lon, lat) lines} of these
+    line numbers, from the GTFS file and not the database: in the database
+    the trips of some branches already point to their 2026 path."""
 
     def rows(z, name):
         return csv.DictReader(io.TextIOWrapper(z.open(name), "utf-8-sig"))
@@ -385,10 +385,17 @@ def gtfs_cells(zip_path: Path, numbers: set[int]) -> dict[tuple[str, int], set]:
                 )
     out = {}
     for shape_id, pts in points.items():
-        cells = set(cells_seq([[(lon, lat) for _, lon, lat in sorted(pts)]]))
+        line = [(lon, lat) for _, lon, lat in sorted(pts)]
         for key in by_shape[shape_id]:
-            out.setdefault(key, set()).update(cells)
+            out.setdefault(key, []).append(line)
     return out
+
+
+def gtfs_cells(zip_path: Path, numbers: set[int]) -> dict[tuple[str, int], set]:
+    """{(branch, direction_id): cells of all its 2021 shapes}."""
+    return {
+        k: set(cells_seq(lines)) for k, lines in gtfs_shapes(zip_path, numbers).items()
+    }
 
 
 def osm_routes(path: Path, numbers: set[int]) -> dict[int, list[dict]]:
